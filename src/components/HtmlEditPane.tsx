@@ -373,7 +373,7 @@ const HtmlEditPane = forwardRef<HtmlEditPaneHandle, HtmlEditPaneProps>(function 
             key={prepared.token}
             title={`HTML document ${fileNameOf(path)}`}
             className="html-edit-frame"
-            sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox"
+            sandbox="allow-scripts allow-forms allow-modals allow-popups"
             {...frameProps}
           />
         ) : (
