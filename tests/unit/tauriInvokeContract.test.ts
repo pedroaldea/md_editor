@@ -152,9 +152,10 @@ describe("Tauri invoke contract", () => {
     const appSource = readProjectFile("src/App.tsx");
     const commandsSource = readProjectFile("src-tauri/src/commands.rs");
     const mainSource = readProjectFile("src-tauri/src/main.rs");
+    const htmlStageSource = readProjectFile("src-tauri/src/html_stage.rs");
     const registeredCommands = extractRegisteredCommands(mainSource);
     const rustCommands = new Map(
-      [...extractRustCommands(commandsSource), ...extractRustCommands(mainSource)].map((command) => [
+      [...extractRustCommands(commandsSource), ...extractRustCommands(mainSource), ...extractRustCommands(htmlStageSource)].map((command) => [
         command.name,
         command
       ])

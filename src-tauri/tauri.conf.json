@@ -20,7 +20,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' asset:; img-src 'self' asset: data: http: https:; frame-src 'self' asset:; style-src 'self' 'unsafe-inline'; script-src 'self';",
+      "csp": "default-src 'self'; connect-src 'self' asset:; img-src 'self' asset: data: http: https:; frame-src 'self' asset: mdhtml: http://mdhtml.localhost; style-src 'self' 'unsafe-inline'; script-src 'self';",
       "assetProtocol": {
         "enable": true,
         "scope": ["$HOME/**"]
@@ -43,8 +43,8 @@
     },
     "fileAssociations": [
       {
-        "ext": ["md", "markdown", "pdf"],
-        "name": "Markdown or PDF Document",
+        "ext": ["md", "markdown", "pdf", "html", "htm"],
+        "name": "Markdown, PDF or HTML Document",
         "role": "Editor"
       }
     ]
