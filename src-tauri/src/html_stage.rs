@@ -19,7 +19,9 @@ const MAX_ASSET_BYTES: u64 = 64 * 1024 * 1024;
 struct StagedDocument {
     name: String,
     html: String,
-    base_dir: PathBuf,
+    /// Folder whose images, fonts and styles the document may load; `None` when
+    /// the file sits somewhere too broad to expose (the disk root or the home folder).
+    asset_root: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -109,6 +111,34 @@ fn frame_url(name: &str, revision: u64) -> String {
     }
 }
 
+fn is_html_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .map(|value| matches!(value.to_ascii_lowercase().as_str(), "html" | "htm"))
+        .unwrap_or(false)
+}
+
+/// The folder next to the document, unless serving it would expose the disk
+/// root or the whole home folder.
+fn asset_root_for(file_path: &Path, home: Option<&Path>) -> Option<PathBuf> {
+    let parent = file_path.parent()?.canonicalize().ok()?;
+    if parent.parent().is_none() {
+        return None;
+    }
+    if let Some(home) = home.and_then(|value| value.canonicalize().ok()) {
+        if parent == home {
+            return None;
+        }
+    }
+    Some(parent)
+}
+
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+}
+
 #[tauri::command]
 pub fn stage_html_document(
     state: State<'_, StagedHtml>,
@@ -116,15 +146,15 @@ pub fn stage_html_document(
     html: String,
 ) -> Result<String, String> {
     let file_path = PathBuf::from(&path);
+    if !is_html_file(&file_path) {
+        return Err("Only .html and .htm files can be edited here.".into());
+    }
     let name = file_path
         .file_name()
         .and_then(|value| value.to_str())
         .unwrap_or("document.html")
         .to_string();
-    let base_dir = file_path
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("/"));
+    let asset_root = asset_root_for(&file_path, home_dir().as_deref());
 
     let revision = {
         let mut revision = state.revision.lock().map_err(|_| "stage lock poisoned")?;
@@ -135,7 +165,7 @@ pub fn stage_html_document(
     *document = Some(StagedDocument {
         name: name.clone(),
         html,
-        base_dir,
+        asset_root,
     });
     Ok(frame_url(&name, revision))
 }
@@ -175,7 +205,10 @@ pub fn handle_request<R: Runtime>(
         );
     }
 
-    let Some(asset) = resolve_asset(&document.base_dir, &relative) else {
+    let Some(base_dir) = document.asset_root.as_deref() else {
+        return not_found();
+    };
+    let Some(asset) = resolve_asset(base_dir, &relative) else {
         return not_found();
     };
     let mime = asset_mime(&asset).unwrap_or("application/octet-stream");
@@ -214,6 +247,29 @@ mod tests {
         assert!(resolve_asset(&base, "notes.txt").is_none(), "non-asset types are refused");
         assert!(resolve_asset(&base, "../outside.png").is_none(), "parent folders are refused");
         assert!(resolve_asset(&base, "/etc/hosts").is_none(), "absolute paths are refused");
+    }
+
+    #[test]
+    fn only_html_files_are_staged() {
+        assert!(is_html_file(Path::new("/a/deck.html")));
+        assert!(is_html_file(Path::new("/a/deck.HTM")));
+        assert!(!is_html_file(Path::new("/a/notes.md")));
+        assert!(!is_html_file(Path::new("/a/deck")));
+    }
+
+    #[test]
+    fn assets_are_not_served_from_the_disk_root_or_the_home_folder() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let home = root.path().join("home");
+        let decks = home.join("decks");
+        std::fs::create_dir_all(&decks).unwrap();
+
+        assert!(asset_root_for(Path::new("/deck.html"), None).is_none());
+        assert!(asset_root_for(&home.join("deck.html"), Some(&home)).is_none());
+        assert_eq!(
+            asset_root_for(&decks.join("deck.html"), Some(&home)),
+            Some(decks.canonicalize().unwrap())
+        );
     }
 
     #[test]
