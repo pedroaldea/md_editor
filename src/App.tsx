@@ -40,7 +40,7 @@ import type {
 } from "./types/app";
 
 const MARKDOWN_FILTER = [{ name: "Markdown", extensions: ["md", "markdown", "txt"] }];
-const OPEN_FILTER = [{ name: "Markdown / PDF", extensions: ["md", "markdown", "txt", "pdf"] }];
+const OPEN_FILTER = [{ name: "Markdown / PDF / HTML", extensions: ["md", "markdown", "txt", "pdf", "html", "htm"] }];
 const IMAGE_FILTER = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"] }];
 const LOG_FILTER = [{ name: "Log", extensions: ["log", "txt"] }];
 const SPLIT_DIVIDER_WIDTH = 8;
@@ -57,6 +57,13 @@ interface PreviewImageAssetPayload {
 }
 
 const isPdfPath = (path: string): boolean => path.toLowerCase().endsWith(".pdf");
+const isHtmlPath = (path: string): boolean => /\.html?$/i.test(path);
+
+interface HtmlDocumentState {
+  path: string;
+  content: string;
+  mtimeMs: number | null;
+}
 
 const toPdfBytes = (payload: ArrayBuffer | Uint8Array | number[]): Uint8Array => {
   if (payload instanceof Uint8Array) return payload;
@@ -71,6 +78,8 @@ const LinkValidationModal = lazy(() => import("./components/LinkValidationModal"
 const QuickReadOverlay = lazy(() => import("./components/QuickReadOverlay"));
 const EditorPane = lazy(() => import("./components/EditorPane"));
 const PdfReaderPane = lazy(() => import("./components/PdfReaderPane"));
+const HtmlEditPane = lazy(() => import("./components/HtmlEditPane"));
+type HtmlEditPaneHandle = import("./components/HtmlEditPane").HtmlEditPaneHandle;
 
 const isTauriRuntime = (): boolean =>
   typeof window !== "undefined" &&
@@ -159,7 +168,7 @@ const isTextOpenablePath = (path: string): boolean => {
 };
 
 const isOpenablePath = (path: string): boolean =>
-  isTextOpenablePath(path) || isPdfPath(path);
+  isTextOpenablePath(path) || isPdfPath(path) || isHtmlPath(path);
 
 const isImagePath = (path: string): boolean => {
   const lower = path.toLowerCase();
@@ -229,6 +238,11 @@ export default function App() {
   const [quickReadWords, setQuickReadWords] = useState<string[]>([]);
   const [pdfPath, setPdfPath] = useState<string | null>(null);
   const [pdfSource, setPdfSource] = useState<Uint8Array | null>(null);
+  const [htmlDoc, setHtmlDoc] = useState<HtmlDocumentState | null>(null);
+  const [htmlDirty, setHtmlDirty] = useState(false);
+  const htmlPaneRef = useRef<HtmlEditPaneHandle>(null);
+  const htmlDirtyRef = useRef(false);
+  htmlDirtyRef.current = htmlDirty;
 
   const [workspaceFolder, setWorkspaceFolder] = useState<string | null>(null);
   const [workspaceFiles, setWorkspaceFiles] = useState<MarkdownFileEntry[]>([]);
@@ -280,7 +294,7 @@ export default function App() {
     return words;
   }, [document.content, previewSource, rendered.html]);
   const openQuickRead = useCallback((): void => {
-    if (pdfPath) {
+    if (pdfPath || htmlDoc) {
       setStatus("Quick read is available for Markdown documents");
       return;
     }
@@ -293,7 +307,7 @@ export default function App() {
 
     setQuickReadWords(words);
     setQuickReadOpen(true);
-  }, [getQuickReadWords, pdfPath, setStatus]);
+  }, [getQuickReadWords, htmlDoc, pdfPath, setStatus]);
   const loadPdfAnnotations = useCallback(async (path: string): Promise<PdfAnnotation[]> => {
     if (!isTauriRuntime()) return [];
     const raw = await invoke<string>("load_pdf_annotations", { path });
@@ -329,6 +343,30 @@ export default function App() {
 
   const openDocumentAtPath = useCallback(
     async (path: string, line?: number, silentFailure = false): Promise<boolean> => {
+      if (isHtmlPath(path)) {
+        try {
+          const result = await invoke<OpenDocumentResult>("open_document", { path });
+          setPdfPath(null);
+          setPdfSource(null);
+          setHtmlDirty(false);
+          setHtmlDoc({ path: result.path, content: result.content, mtimeMs: result.mtimeMs });
+          setStatus(`Opened ${path.split("/").pop() ?? path} · click any text to edit it`);
+          setError(null);
+          return true;
+        } catch (unknownError) {
+          if (silentFailure) {
+            setStatus("Ready");
+            setError(null);
+            return false;
+          }
+          setStatus("Could not open file");
+          setError(normalizeError(unknownError));
+          return false;
+        }
+      }
+
+      setHtmlDoc(null);
+      setHtmlDirty(false);
       if (isPdfPath(path)) {
         try {
           const source = isTauriRuntime()
@@ -479,8 +517,33 @@ export default function App() {
     await loadWorkspaceFolder(selected);
   }, [loadWorkspaceFolder]);
 
+  const saveHtmlContent = useCallback(
+    async (path: string, content: string, expectedMtimeMs: number | null): Promise<number | null> => {
+      const result = await invoke<SaveResult>("save_document", { path, content, expectedMtimeMs });
+      return result.mtimeMs;
+    },
+    []
+  );
+
+  const backupHtmlOriginal = useCallback(async (path: string, content: string): Promise<void> => {
+    await invoke("create_snapshot", { path, content, reason: "before-html-edit" });
+  }, []);
+
+  const stageHtmlDocument = useCallback(async (path: string, html: string): Promise<string> => {
+    return invoke<string>("stage_html_document", { path, html });
+  }, []);
+
   const saveDocument = useCallback(
     async (forceSaveAs: boolean, reason: "manual" | "autosave"): Promise<boolean> => {
+      if (htmlDoc) {
+        if (reason !== "manual") {
+          return false;
+        }
+        if (forceSaveAs) {
+          setStatus("HTML files are saved in place; their original is kept in History");
+        }
+        return (await htmlPaneRef.current?.save()) ?? false;
+      }
       if (pdfPath) {
         if (reason === "manual") {
           setStatus("PDFs are read-only in this editor");
@@ -577,11 +640,22 @@ export default function App() {
         setSaving(false);
       }
     },
-    [markPersisted, markSaved, pdfPath, setError, setStatus]
+    [htmlDoc, markPersisted, markSaved, pdfPath, setError, setStatus]
   );
 
   const ensureCanReplaceDocument = useCallback(
     async (actionDescription: string): Promise<boolean> => {
+      if (htmlDirtyRef.current && htmlPaneRef.current?.isDirty()) {
+        if (window.confirm(`You have unsaved text changes in this HTML file. Save before ${actionDescription}?`)) {
+          const saved = await htmlPaneRef.current.save();
+          if (!saved) {
+            return false;
+          }
+        } else if (!window.confirm(`Discard the HTML text changes and continue ${actionDescription}?`)) {
+          return false;
+        }
+      }
+
       const current = useDocumentStore.getState().document;
       if (!current.dirty) {
         return true;
@@ -658,6 +732,8 @@ export default function App() {
     newDocument();
     setPdfPath(null);
     setPdfSource(null);
+    setHtmlDoc(null);
+    setHtmlDirty(false);
     setStatus("New document");
     setError(null);
     await invoke("store_recovery_draft", { content: "" });
@@ -665,7 +741,7 @@ export default function App() {
 
   const handleSidebarFileSelect = useCallback(
     async (path: string) => {
-      const currentPath = pdfPath ?? useDocumentStore.getState().document.path;
+      const currentPath = pdfPath ?? htmlDoc?.path ?? useDocumentStore.getState().document.path;
       if (currentPath === path) {
         return;
       }
@@ -676,7 +752,7 @@ export default function App() {
       }
       await openDocumentAtPath(path);
     },
-    [ensureCanReplaceDocument, openDocumentAtPath, pdfPath]
+    [ensureCanReplaceDocument, htmlDoc, openDocumentAtPath, pdfPath]
   );
 
   const handleSearchHitSelect = useCallback(
@@ -775,7 +851,7 @@ export default function App() {
 
       const resolvedPath = resolveRelativePath(currentPath, decodedPath);
       if (!isOpenablePath(resolvedPath)) {
-        setStatus("Only local .md, .markdown, .txt, and .pdf links are supported");
+        setStatus("Only local .md, .markdown, .txt, .pdf and .html links are supported");
         return;
       }
 
@@ -1512,7 +1588,7 @@ export default function App() {
 
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent): void => {
-      if (!hasUnsavedChanges()) {
+      if (!hasUnsavedChanges() && !htmlDirtyRef.current) {
         return;
       }
 
@@ -1687,7 +1763,7 @@ export default function App() {
         if (
           !associatedPathOpenedRef.current &&
           state.activePath &&
-          isPdfPath(state.activePath)
+          (isPdfPath(state.activePath) || isHtmlPath(state.activePath))
         ) {
           if (state.editorActivePath) {
             const restoredEditor = await openDocumentAtPath(
@@ -1791,8 +1867,8 @@ export default function App() {
 
     const sessionState: SessionState = {
       workspaceFolder,
-      activePath: pdfPath ?? document.path,
-      draftContent: pdfPath ? null : document.dirty ? document.content : null,
+      activePath: pdfPath ?? htmlDoc?.path ?? document.path,
+      draftContent: pdfPath || htmlDoc ? null : document.dirty ? document.content : null,
       editorActivePath: document.path,
       editorDraftContent: document.dirty ? document.content : null,
       readMode,
@@ -1825,6 +1901,7 @@ export default function App() {
     editorSettings,
     focusMode,
     focusPreviewOnly,
+    htmlDoc,
     pdfPath,
     readMode,
     readerPalette,
@@ -1837,13 +1914,13 @@ export default function App() {
   ]);
 
   const layoutStyle = useMemo(() => {
-    if (isNarrow || readMode || editOnlyMode || focusMode || pdfPath) {
+    if (isNarrow || readMode || editOnlyMode || focusMode || pdfPath || htmlDoc) {
       return undefined;
     }
     return {
       gridTemplateColumns: `${splitRatio}fr ${SPLIT_DIVIDER_WIDTH}px ${1 - splitRatio}fr`
     };
-  }, [editOnlyMode, focusMode, isNarrow, pdfPath, readMode, splitRatio]);
+  }, [editOnlyMode, focusMode, htmlDoc, isNarrow, pdfPath, readMode, splitRatio]);
 
   const sidebarAvailable = !focusMode;
   const showSidebar = sidebarAvailable && !sidebarCollapsed;
@@ -1871,8 +1948,8 @@ export default function App() {
       ) : null}
       {!focusMode ? (
         <TopBar
-          path={pdfPath ?? document.path}
-          dirty={pdfPath ? false : document.dirty}
+          path={pdfPath ?? htmlDoc?.path ?? document.path}
+          dirty={pdfPath ? false : htmlDoc ? htmlDirty : document.dirty}
           status={status}
           error={error}
           themeMode={themeMode}
@@ -1985,7 +2062,7 @@ export default function App() {
             searchQuery={searchQuery}
             searchHits={searchHits}
             searching={searchingWorkspace}
-            activePath={pdfPath ?? document.path}
+            activePath={pdfPath ?? htmlDoc?.path ?? document.path}
             loading={workspaceLoading}
             onOpenFolder={() => {
               void openFolderFromDialog();
@@ -2015,7 +2092,7 @@ export default function App() {
         ) : null}
 
         <main
-          className={`editor-layout${readMode ? " is-read-mode" : ""}${editOnlyMode ? " is-edit-mode" : ""}${focusMode ? " is-focus-surface" : ""}${pdfPath ? " has-pdf" : ""}`}
+          className={`editor-layout${readMode ? " is-read-mode" : ""}${editOnlyMode ? " is-edit-mode" : ""}${focusMode ? " is-focus-surface" : ""}${pdfPath || htmlDoc ? " has-pdf" : ""}`}
           ref={layoutRef}
           style={layoutStyle}
         >
@@ -2034,7 +2111,30 @@ export default function App() {
               />
             </Suspense>
           ) : null}
-          {!pdfPath && showEditorPane ? (
+          {htmlDoc ? (
+            <Suspense fallback={<div className="pdf-reader-loading" role="status">Loading HTML editor…</div>}>
+              <HtmlEditPane
+                ref={htmlPaneRef}
+                path={htmlDoc.path}
+                content={htmlDoc.content}
+                mtimeMs={htmlDoc.mtimeMs}
+                onClose={() => {
+                  if (htmlDirtyRef.current && !window.confirm("Discard the unsaved text changes in this HTML file?")) {
+                    return;
+                  }
+                  setHtmlDoc(null);
+                  setHtmlDirty(false);
+                  setStatus("Closed HTML file");
+                }}
+                saveContent={saveHtmlContent}
+                backupOriginal={isTauriRuntime() ? backupHtmlOriginal : undefined}
+                stageDocument={isTauriRuntime() ? stageHtmlDocument : undefined}
+                onDirtyChange={setHtmlDirty}
+                onStatusChange={setStatus}
+              />
+            </Suspense>
+          ) : null}
+          {!pdfPath && !htmlDoc && showEditorPane ? (
             <section className="pane pane-editor">
               <div className="pane-label" aria-hidden="true">Write <strong>Markdown</strong></div>
               <Suspense fallback={<div className="pdf-reader-loading" role="status">Loading editor…</div>}>
@@ -2055,7 +2155,7 @@ export default function App() {
             </section>
           ) : null}
 
-          {!pdfPath && showEditorPane && showPreviewPane ? (
+          {!pdfPath && !htmlDoc && showEditorPane && showPreviewPane ? (
             <div
               className="pane-divider"
               role="separator"
@@ -2087,7 +2187,7 @@ export default function App() {
             />
           ) : null}
 
-          {!pdfPath && showPreviewPane ? (
+          {!pdfPath && !htmlDoc && showPreviewPane ? (
             <section
               className="pane pane-preview"
               style={
@@ -2119,12 +2219,12 @@ export default function App() {
 
       {!focusMode ? (
         <footer className="ascii-status-bar" aria-label="Document status">
-          <span>{pdfPath ? "READ ONLY" : "INSERT"}</span>
-          <span>{pdfPath ? "pdf" : "md"}</span>
+          <span>{pdfPath ? "READ ONLY" : htmlDoc ? "EDIT TEXT" : "INSERT"}</span>
+          <span>{pdfPath ? "pdf" : htmlDoc ? "html" : "md"}</span>
           <span>utf-8</span>
           <span>LF</span>
           <span className="status-spacer" />
-          {!pdfPath ? <span>Ln {currentCursorLine}, Col {currentCursorColumn}</span> : <span>PDF</span>}
+          {pdfPath ? <span>PDF</span> : htmlDoc ? <span>HTML</span> : <span>Ln {currentCursorLine}, Col {currentCursorColumn}</span>}
           <span>{isNarrow ? "STACK" : `${Math.round(splitRatio * 100)}:${Math.round((1 - splitRatio) * 100)}`}</span>
           <span>100%</span>
         </footer>

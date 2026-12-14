@@ -1,4 +1,5 @@
 mod commands;
+mod html_stage;
 
 use commands::{
     create_snapshot, document_exists, export_logs, import_image_asset, list_markdown_files,
@@ -7,6 +8,7 @@ use commands::{
     save_image_asset, save_pdf_annotations, save_session_state, search_workspace,
     store_recovery_draft, validate_links, write_text_file,
 };
+use html_stage::stage_html_document;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::menu::{MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
@@ -22,7 +24,7 @@ fn is_supported_open_path(path: &Path) -> bool {
         .unwrap_or("")
         .to_ascii_lowercase();
 
-    matches!(extension.as_str(), "md" | "markdown" | "txt" | "pdf")
+    matches!(extension.as_str(), "md" | "markdown" | "txt" | "pdf" | "html" | "htm")
 }
 
 fn first_launch_open_path() -> Option<String> {
@@ -91,6 +93,8 @@ fn emit_menu_command(app: &tauri::AppHandle, payload: &str) {
 fn main() {
     tauri::Builder::default()
         .manage(PendingOpenPath::default())
+        .manage(html_stage::StagedHtml::default())
+        .register_uri_scheme_protocol(html_stage::SCHEME, html_stage::handle_request)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
@@ -133,7 +137,8 @@ fn main() {
             document_exists,
             write_text_file,
             export_logs,
-            take_pending_open_path
+            take_pending_open_path,
+            stage_html_document
         ])
         .build(tauri::generate_context!())
         .expect("error while building Md Editor")
