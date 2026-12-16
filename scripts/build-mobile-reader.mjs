@@ -1,0 +1,48 @@
+// Builds the iPhone reader (mobile-reader/app) into dist-mobile-reader/.
+// The reading engine is the Chrome extension's own code, copied as is, so
+// both stay the same; vendored libraries come from node_modules.
+import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const app = path.join(root, "mobile-reader/app");
+const out = path.join(root, "dist-mobile-reader");
+
+rmSync(out, { recursive: true, force: true });
+cpSync(app, out, { recursive: true });
+
+mkdirSync(path.join(out, "lib"), { recursive: true });
+for (const name of ["core.js", "bionic.js", "quickread.js", "reader.js"]) {
+  copyFileSync(path.join(root, "chrome-extension/content", name), path.join(out, "lib", name));
+}
+
+mkdirSync(path.join(out, "vendor"), { recursive: true });
+const vendor = {
+  "purify.min.js": "node_modules/dompurify/dist/purify.min.js",
+  "marked.umd.js": "node_modules/marked/lib/marked.umd.js",
+  "pdf.min.mjs": "node_modules/pdfjs-dist/build/pdf.min.mjs",
+  "pdf.worker.min.mjs": "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"
+};
+for (const [name, source] of Object.entries(vendor)) copyFileSync(path.join(root, source), path.join(out, "vendor", name));
+
+// Service worker: cache every built file, versioned by content.
+const files = [];
+const walk = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) walk(full);
+    else if (name !== "sw.js") files.push(path.relative(out, full).split(path.sep).join("/"));
+  }
+};
+walk(out);
+files.sort();
+const hash = createHash("sha256");
+for (const file of files) hash.update(file).update(readFileSync(path.join(out, file)));
+const version = hash.digest("hex").slice(0, 12);
+const cached = ["./", ...files.filter((file) => file !== "index.html")];
+const swPath = path.join(out, "sw.js");
+writeFileSync(swPath, readFileSync(swPath, "utf8").replace("__VERSION__", version).replace("__FILES__", JSON.stringify(cached)));
+
+console.log(`dist-mobile-reader/ · ${files.length + 1} files · version ${version}`);
