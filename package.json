@@ -13,7 +13,10 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:extension": "playwright test -c playwright.extension.config.ts",
-    "build:extension": "node scripts/package-extension.mjs"
+    "build:extension": "node scripts/package-extension.mjs",
+    "build:mobile-reader": "node scripts/build-mobile-reader.mjs",
+    "dev:mobile-reader": "node scripts/build-mobile-reader.mjs && npx wrangler dev -c mobile-reader/wrangler.jsonc",
+    "deploy:mobile-reader": "node scripts/build-mobile-reader.mjs && npx wrangler deploy -c mobile-reader/wrangler.jsonc"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",

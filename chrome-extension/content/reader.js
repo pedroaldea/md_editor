@@ -189,9 +189,9 @@
   };
 
   /** Extracts the reading view of `doc`. Pure apart from reading the live DOM. */
-  const extract = (doc = document) => {
+  const extract = (doc = document, hostname = root.location.hostname) => {
     const mainRoot = quickRead.findMainRoot(doc);
-    const site = meta(doc, "og:site_name", "application-name") || root.location.hostname.replace(/^www\./u, "");
+    const site = meta(doc, "og:site_name", "application-name") || hostname.replace(/^www\./u, "");
     // The article's own headline beats SEO-flavoured <title>/og:title text.
     const articleHeading = mainRoot.querySelector("h1")?.textContent.replace(/\s+/gu, " ").trim();
     const heading = articleHeading || doc.querySelector("h1")?.textContent || "";

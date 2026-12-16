@@ -226,7 +226,7 @@
 
   let active = null;
 
-  const open = ({ text, title, settings, onSettingsChange, autoStart = false }) => {
+  const open = ({ text, title, settings, onSettingsChange, onClose, startIndex = 0, autoStart = false }) => {
     close();
     const tokens = core.tokenize(text);
     const host = document.createElement("div");
@@ -251,7 +251,7 @@
     document.documentElement.style.overflow = "hidden";
 
     const state = {
-      index: 0,
+      index: core.clamp(Math.round(Number(startIndex) || 0), 0, Math.max(0, tokens.length - 1)),
       playing: false,
       timer: 0,
       wpm: settings.wpm,
@@ -402,6 +402,10 @@
       if (button && !button.disabled) actions[button.dataset.action]?.();
     });
     progress.addEventListener("input", () => seek(Number(progress.value)));
+    // Touch screens have no Space key: tapping the word reads or pauses.
+    stage.addEventListener("click", (event) => {
+      if (!event.target.closest?.(".context")) toggle();
+    });
 
     const onKey = (event) => {
       const handled = {
@@ -450,6 +454,7 @@
       state,
       teardown() {
         stop();
+        onClose?.(state.index);
         window.removeEventListener("keydown", onKey, true);
         window.removeEventListener("resize", onResize);
         document.documentElement.style.overflow = previousOverflow;

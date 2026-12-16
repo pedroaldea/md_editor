@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Md Reader" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="description" content="Lectura biónica, lectura rápida y modo lectura para artículos y libros." />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icons/icon-180.png" />
+    <link rel="icon" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="app.css" />
+    <title>Md Reader</title>
+    <script src="vendor/purify.min.js" defer></script>
+    <script src="vendor/marked.umd.js" defer></script>
+    <script src="lib/core.js" defer></script>
+    <script src="lib/bionic.js" defer></script>
+    <script src="lib/quickread.js" defer></script>
+    <script src="lib/reader.js" defer></script>
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main id="home" class="screen">
+      <header class="home-head">
+        <h1>Md Reader</h1>
+        <button type="button" class="icon-button" data-open-settings aria-label="Ajustes de lectura">Aa</button>
+      </header>
+
+      <form id="link-form" class="card">
+        <label for="link-input">Leer un artículo</label>
+        <div class="row">
+          <input id="link-input" type="url" inputmode="url" placeholder="Pega un enlace…" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <button type="submit" class="primary">Leer</button>
+        </div>
+        <button type="button" id="paste-link" class="link-button">Pegar enlace copiado</button>
+      </form>
+
+      <div class="actions">
+        <label class="big-button">
+          <input id="file-input" type="file" accept=".epub,.pdf,.md,.markdown,.txt,.html,.htm,application/epub+zip,application/pdf,text/plain,text/markdown,text/html" />
+          <span class="big-title">Abrir libro o archivo</span>
+          <span class="big-hint">EPUB, PDF, Markdown o texto</span>
+        </label>
+        <button type="button" id="paste-text" class="big-button">
+          <span class="big-title">Pegar texto</span>
+          <span class="big-hint">Para lo que solo ves con sesión iniciada</span>
+        </button>
+      </div>
+
+      <p id="status" role="status" aria-live="polite"></p>
+
+      <section class="recent">
+        <h2>Recientes</h2>
+        <ul id="recent-list"></ul>
+        <p id="recent-empty" class="muted">Aquí aparecerá lo que leas, con el punto donde lo dejaste.</p>
+      </section>
+    </main>
+
+    <section id="reader" class="screen" hidden>
+      <header class="reader-bar">
+        <button type="button" id="back" class="icon-button" aria-label="Volver a Recientes">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <div class="reader-heading">
+          <span id="reader-title"></span>
+          <span id="reader-meta"></span>
+        </div>
+        <button type="button" id="toc-open" class="icon-button" aria-label="Capítulos">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" /></svg>
+        </button>
+        <button type="button" id="bionic-toggle" class="icon-button" aria-pressed="false" aria-label="Lectura biónica"><b>B</b>io</button>
+        <button type="button" id="quick-open" class="icon-button" aria-label="Lectura rápida desde aquí">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l11 7-11 7z" /></svg>
+        </button>
+        <button type="button" class="icon-button" data-open-settings aria-label="Ajustes de lectura">Aa</button>
+        <div class="progress" aria-hidden="true"><span id="progress-fill"></span></div>
+      </header>
+      <article id="content" class="content"></article>
+      <nav class="chapter-nav" aria-label="Capítulos">
+        <button type="button" id="prev-chapter">← Anterior</button>
+        <span id="chapter-label"></span>
+        <button type="button" id="next-chapter">Siguiente →</button>
+      </nav>
+    </section>
+
+    <dialog id="settings" aria-labelledby="settings-title">
+      <form method="dialog" class="sheet">
+        <h2 id="settings-title">Lectura</h2>
+        <div class="setting">
+          <span>Tamaño</span>
+          <span class="stepper">
+            <button type="button" data-setting="smaller" aria-label="Letra más pequeña">A−</button>
+            <output id="size-value"></output>
+            <button type="button" data-setting="bigger" aria-label="Letra más grande">A+</button>
+          </span>
+        </div>
+        <div class="setting">
+          <span>Letra</span>
+          <span class="segmented" role="radiogroup" aria-label="Tipografía">
+            <button type="button" role="radio" data-font="serif">Serif</button>
+            <button type="button" role="radio" data-font="sans">Sans</button>
+          </span>
+        </div>
+        <div class="setting">
+          <span>Tema</span>
+          <span id="theme-options" class="swatches" role="radiogroup" aria-label="Tema"></span>
+        </div>
+        <div class="setting">
+          <label for="fixation">Resalte biónico</label>
+          <input id="fixation" type="range" min="0.2" max="0.8" step="0.05" />
+        </div>
+        <p class="preview" id="bionic-preview">La lectura biónica resalta el comienzo de cada palabra para que la vista avance más rápido.</p>
+        <button class="primary wide" value="close">Listo</button>
+      </form>
+    </dialog>
+
+    <dialog id="toc" aria-labelledby="toc-title">
+      <form method="dialog" class="sheet">
+        <h2 id="toc-title">Capítulos</h2>
+        <ol id="toc-list"></ol>
+        <button class="wide" value="close">Cerrar</button>
+      </form>
+    </dialog>
+
+    <dialog id="paste-dialog" aria-labelledby="paste-title">
+      <form method="dialog" class="sheet" id="paste-form">
+        <h2 id="paste-title">Pegar texto</h2>
+        <textarea id="paste-input" rows="10" placeholder="Pega aquí el texto que quieres leer…"></textarea>
+        <div class="row">
+          <button value="cancel" class="wide">Cancelar</button>
+          <button value="read" class="primary wide">Leer</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
