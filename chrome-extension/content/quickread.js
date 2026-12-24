@@ -135,6 +135,7 @@
     :host { all: initial; }
     .overlay {
       position: fixed; inset: 0; z-index: 2147483647; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr);
+      padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
       background: var(--bg); color: var(--fg);
       font: 15px/1.4 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       -webkit-font-smoothing: antialiased; animation: mdr-in .16s ease-out;
@@ -188,8 +189,6 @@
       button { min-width: 44px; height: 44px; padding: 0 8px; }
       .progress { height: 32px; }
     }
-    header { padding-top: max(10px, env(safe-area-inset-top)); }
-    footer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
     @media (max-height: 500px) {
       .hint, .context { display: none; }
       header, footer { padding-block: 4px; gap: 4px; }
