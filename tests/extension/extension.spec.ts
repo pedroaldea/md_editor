@@ -51,7 +51,11 @@ const test = base.extend<Fixtures>({
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     await use(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
-    await new Promise((resolve) => server.close(resolve));
+    // Chromium can leave a speculative socket open past fixture teardown.
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
   },
   // eslint-disable-next-line no-empty-pattern
   context: async ({}, use) => {

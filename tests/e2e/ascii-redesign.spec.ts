@@ -205,7 +205,7 @@ test.describe("ASCII minimalist redesign", () => {
     }
 
     await page.screenshot({
-      path: `/private/tmp/md-editor-design-qa-${testInfo.repeatEachIndex}.png`,
+      path: testInfo.outputPath("md-editor-design-qa.png"),
       animations: "disabled"
     });
   });

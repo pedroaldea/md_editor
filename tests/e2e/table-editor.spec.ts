@@ -4,7 +4,7 @@ test("inserts and edits a table without manually managing Markdown pipes", async
   await page.goto("/");
   const editor = page.locator(".cm-content");
   await editor.click();
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.press("Backspace");
   await page.keyboard.insertText("/table");
   await page.keyboard.press("Enter");
@@ -50,7 +50,7 @@ test("keeps editor popovers inside a panel while Split is resized", async ({ pag
   };
 
   await editor.click();
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.press("Backspace");
   await page.keyboard.insertText("/");
   await expect(page.getByRole("listbox", { name: "Slash commands" })).toBeVisible();
@@ -60,17 +60,17 @@ test("keeps editor popovers inside a panel while Split is resized", async ({ pag
 
   await editor.focus();
   await page.keyboard.press("Escape");
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.press("Backspace");
   await page.keyboard.insertText("Selected text");
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await expect(page.getByRole("toolbar", { name: "Text annotation tools" })).toBeVisible();
   await separator.focus();
   await page.keyboard.press("Home");
   await expectInsideEditor(".selection-toolbar");
 
   await editor.focus();
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.press("Backspace");
   await page.keyboard.insertText("| A | B |\n| --- | --- |\n| one | two |");
   await expect(page.getByRole("toolbar", { name: "Table editing tools" })).toBeVisible();
@@ -83,9 +83,9 @@ test("turns a vertical selection into a one-column table with its mini editor", 
   await page.goto("/");
   const editor = page.locator(".cm-content");
   await editor.click();
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.insertText("Alpha\nBeta");
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("/table");
 
   const menu = page.getByRole("listbox", { name: "Slash commands" });
@@ -108,7 +108,7 @@ test.describe("mobile table sheet", () => {
     await page.goto("/");
     const editor = page.locator(".cm-content");
     await editor.tap();
-    await page.keyboard.press("Meta+A");
+    await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.press("Backspace");
     await page.keyboard.insertText("| A | B |\n| --- | --- |\n| one | two |");
 
