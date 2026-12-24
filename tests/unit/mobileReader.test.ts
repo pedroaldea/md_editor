@@ -155,3 +155,39 @@ describe("mobile reader worker redirects", () => {
     expect(worker.isPublicWebUrl(new URL("http://localhost./"))).toBe(false);
   });
 });
+
+describe("mobile book import limits", () => {
+  it.each([["book.epub", 64], ["book.pdf", 64], ["post.html", 6], ["book.txt", 6]])(
+    "checks the size of %s before reading any bytes", async (name, limit) => {
+      await expect(sources.fromFile({ name, size: Number(limit) * 1024 * 1024 + 1 })).rejects.toThrow(`${limit} MiB`);
+    }
+  );
+
+  it("reports empty documents", async () => {
+    await expect(sources.fromFile({ name: "empty.txt", size: 0 })).rejects.toThrow("vacío");
+  });
+});
+
+describe("reading anchors", () => {
+  it("weights chapters by text without counting markup or dropping the end", async () => {
+    const { chapterWeights } = await import("../../mobile-reader/app/position.js");
+    const fraction = chapterWeights([{ html: "<p><i>A</i></p>" }, { html: "<p>123456789</p>" }]);
+    expect(fraction(1, 0)).toBeCloseTo(0.1);
+    expect(fraction(1, 0.5)).toBeCloseTo(0.55);
+    expect(fraction(1, 1)).toBe(1);
+  });
+
+  it("only prepares the visible chapter at first, then maps exact words across chapter boundaries", async () => {
+    const { quickSession } = await import("../../mobile-reader/app/position.js");
+    const container = document.createElement("article");
+    container.innerHTML = "<p>Una palabra aquí.</p>";
+    const item = { chapters: [{ html: container.innerHTML }, { html: "<p>Otra más.</p>" }] };
+    const session = quickSession(item, 0, [container.firstChild], { block: 0, word: 1 }, sources.cleanHtml);
+    expect(session.startIndex).toBe(1);
+    expect(session.tokens.map((token: any) => token.text)).toEqual(["Una", "palabra", "aquí."]);
+    expect(session.read().map((token: any) => token.text)).toEqual(["Otra", "más."]);
+    expect(session.locate(2)).toMatchObject({ chapter: 0, block: 0, word: 2 });
+    expect(session.locate(3)).toMatchObject({ chapter: 1, block: 0, word: 0 });
+    expect(session.read()).toEqual([]);
+  });
+});

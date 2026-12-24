@@ -9,8 +9,10 @@ export default defineConfig({
   testDir: "./tests/mobile-reader",
   timeout: 30_000,
   retries: 0,
-  use: { baseURL: "http://127.0.0.1:8799" },
+  // Keep request mocks in control. Offline tests opt in to the real service worker.
+  use: { serviceWorkers: "block", baseURL: "http://127.0.0.1:8799" },
   projects: [
+    { name: "desktop", use: { browserName: "chromium", viewport: { width: 1280, height: 900 } } },
     { name: "iphone", use: { ...devices["iPhone 15"], browserName: "webkit", launchOptions } },
     {
       name: "unfolded",

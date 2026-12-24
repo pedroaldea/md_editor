@@ -33,16 +33,34 @@ export async function openZip(buffer) {
     offset += 46 + nameLength + extraLength + commentLength;
   }
 
+  // Count only the entries actually read (no cover art), using real output
+  // bytes so a very small compressed book cannot exhaust a phone's memory.
+  let remaining = 32 * 1024 * 1024;
   const read = async (name) => {
     const entry = entries.get(name);
     if (!entry) return null;
     const local = entry.localOffset;
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     const data = new Uint8Array(buffer, start, entry.compressedSize);
-    if (entry.method === 0) return data.slice();
+    let available = Math.min(remaining, 8 * 1024 * 1024);
+    const charge = (size) => {
+      available -= size;
+      if (available < 0) throw new Error("El texto del EPUB es demasiado grande.");
+      remaining -= size;
+    };
+    if (entry.method === 0) {
+      charge(data.length);
+      return data;
+    }
     if (entry.method !== 8) throw new Error("El EPUB usa una compresión no compatible.");
     const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    const bounded = stream.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        charge(chunk.byteLength);
+        controller.enqueue(chunk);
+      }
+    }));
+    return new Uint8Array(await new Response(bounded).arrayBuffer());
   };
 
   const readText = async (name) => {
