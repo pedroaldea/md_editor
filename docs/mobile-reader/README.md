@@ -1,5 +1,7 @@
 # Prueba de lectura de libros
 
+[Ver la comparación para iPhone Duo a 382 px y la prueba de la PWA instalada](duo/README.md). Los 393 px de esta página corresponden al perfil anterior de iPhone 15. El commit `efce494` añadió pruebas documentadas y la muestra sobre la aplicación de `c401092`. El código de `53fa0e1` adapta los márgenes seguros en las cuatro direcciones.
+
 La referencia es `1af43f8`, que tiene el mismo árbol que la PR #2. La comparación usa `84f8767`. La revisión posterior `c401092` optimiza los controles táctiles de reproducción. Esta carpeta recoge pruebas con texto sintético propio. No se usaron libros de terceros, cuentas de lectores ni documentos privados.
 
 | WebKit, 393 × 659 CSS px | Antes | Después |

@@ -4,14 +4,16 @@ import { webkit, devices } from "playwright";
 import { fileURLToPath } from "node:url";
 
 const fixture = fileURLToPath(new URL("../../tests/fixtures/las-cartas.epub", import.meta.url));
-const [url, label] = process.argv.slice(2);
-if (!/^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/?$/u.test(url) || !["before", "after"].includes(label)) {
-  throw new Error("Usage: node docs/mobile-reader/measure.mjs http://127.0.0.1:8787 after");
+const [url, label, profile] = process.argv.slice(2);
+if ((profile && profile !== "duo") || !/^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/?$/u.test(url) || !["before", "after"].includes(label)) {
+  throw new Error("Usage: node docs/mobile-reader/measure.mjs http://127.0.0.1:8787 after [duo]");
 }
+const duo = profile === "duo";
 const browser = await webkit.launch({ executablePath: process.env.PW_WEBKIT_PATH });
 try {
-  const page = await browser.newPage({ ...devices["iPhone 15"], serviceWorkers: "block", deviceScaleFactor: 1 });
-  const shot = (name) => page.screenshot({ path: `tmp/${label}-${name}.png` });
+  const device = duo ? { isMobile: true, hasTouch: true, viewport: { width: 382, height: 580 } } : devices["iPhone 15"];
+  const page = await browser.newPage({ ...device, serviceWorkers: "block", deviceScaleFactor: 1 });
+  const shot = (name) => page.screenshot({ path: `tmp/${duo ? "duo/" : ""}${label}-${name}.png` });
   await page.goto(url);
   await page.locator("#file-input").setInputFiles(fixture);
   await page.waitForSelector("#content p");
