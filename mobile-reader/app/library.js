@@ -49,24 +49,40 @@ export const get = (id) => run("readonly", (store) => store.get(id));
 
 /** Recent items without their (large) chapter text. */
 export async function list() {
-  const all = (await run("readonly", (store) => store.getAll())) || [];
-  return all
-    .sort((a, b) => b.openedAt - a.openedAt)
-    .map(({ chapters, ...rest }) => ({ ...rest, chapterCount: chapters?.length || 0 }));
+  const items = [];
+  await run("readonly", (store) => {
+    const request = store.index("openedAt").openCursor(null, "prev");
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      const { chapters, ...rest } = cursor.value;
+      items.push({ ...rest, chapterCount: chapters?.length || 0 });
+      cursor.continue();
+    };
+  });
+  return items;
 }
 
 export async function savePosition(id, position) {
-  const item = await get(id);
-  if (!item) return;
-  item.position = position;
-  await run("readwrite", (store) => store.put(item));
+  // A single transaction orders a fast close/reopen and prevents a pending
+  // save from resurrecting an item removed from Recents.
+  await run("readwrite", (store) => {
+    const request = store.get(id);
+    request.onsuccess = () => {
+      if (request.result) store.put({ ...request.result, position, openedAt: Date.now() });
+    };
+  });
 }
 
 export const remove = (id) => run("readwrite", (store) => store.delete(id));
 
 async function trim() {
-  const items = await list();
-  for (const item of items.slice(KEEP)) await remove(item.id);
+  await run("readwrite", (store) => {
+    const keys = store.index("openedAt").getAllKeys();
+    keys.onsuccess = () => {
+      for (const id of keys.result.slice(0, -KEEP)) store.delete(id);
+    };
+  });
 }
 
 /** Asks iOS to keep this data; granted more readily to Home Screen apps. */

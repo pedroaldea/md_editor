@@ -224,6 +224,8 @@ const loadPdfJs = async () => {
   if (!pdfjs) {
     // Loaded only when a PDF is opened; built next to this file by the build script.
     const vendor = (name) => new URL(`./vendor/${name}`, import.meta.url).href;
+    const compat = await import(/* @vite-ignore */ vendor("pdf-compat.js"));
+    compat.installPdfRuntimeCompatibility();
     pdfjs = await import(/* @vite-ignore */ vendor("pdf.min.mjs"));
     pdfjs.GlobalWorkerOptions.workerSrc = vendor("pdf.worker.min.mjs");
   }
@@ -275,16 +277,21 @@ export function pageParagraphs(items) {
 export async function fromPdf(buffer, fileName = "Documento.pdf", onProgress) {
   const lib = await loadPdfJs();
   const task = lib.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false });
-  const pdf = await task.promise;
-  const meta = await pdf.getMetadata().catch(() => null);
   const pages = [];
-  for (let number = 1; number <= pdf.numPages; number += 1) {
-    const page = await pdf.getPage(number);
-    const content = await page.getTextContent();
-    pages.push(pageParagraphs(content.items));
-    onProgress?.(number, pdf.numPages);
+  let meta;
+  try {
+    const pdf = await task.promise;
+    meta = await pdf.getMetadata().catch(() => null);
+    for (let number = 1; number <= pdf.numPages; number += 1) {
+      const page = await pdf.getPage(number);
+      const content = await page.getTextContent();
+      pages.push(pageParagraphs(content.items));
+      page.cleanup();
+      onProgress?.(number, pdf.numPages);
+    }
+  } finally {
+    await task.destroy();
   }
-  await task.destroy();
   if (!pages.some((page) => page.length)) {
     throw new Error("Este PDF no tiene texto seleccionable (parece escaneado).");
   }
@@ -336,6 +343,10 @@ export function fromWebPage({ url, contentType = "", body = "" }) {
 export async function fromFile(file, onProgress) {
   const name = file.name || "Archivo";
   const lower = name.toLowerCase();
+  const binary = /\.(epub|pdf)$/u.test(lower) || file.type === "application/pdf";
+  const limit = binary ? 64 : 6;
+  if (file.size > limit * 1024 * 1024) throw new Error(`El archivo supera el límite de ${limit} MiB.`);
+  if (file.size === 0) throw new Error("El archivo está vacío.");
   if (lower.endsWith(".epub")) return fromEpub(await file.arrayBuffer(), name);
   if (lower.endsWith(".pdf") || file.type === "application/pdf") return fromPdf(await file.arrayBuffer(), name, onProgress);
   const text = await file.text();

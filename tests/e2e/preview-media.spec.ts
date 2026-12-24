@@ -8,7 +8,7 @@ const replaceDocument = async (page: Page, markdown: string): Promise<void> => {
   await page.keyboard.insertText(markdown);
 };
 
-test("renders Mermaid diagrams on demand and redraws them for the active theme", async ({ page }) => {
+test("renders Mermaid diagrams on demand and redraws them for the active theme", async ({ page }, testInfo) => {
   await page.goto("/");
   await replaceDocument(
     page,
@@ -22,7 +22,7 @@ test("renders Mermaid diagrams on demand and redraws them for the active theme",
   await expect(canvas.locator("svg")).toBeVisible({ timeout: 10_000 });
   await expect(diagram.locator(".mermaid-source")).toBeHidden();
   await expect(canvas).toContainText("Start");
-  await page.screenshot({ path: "/private/tmp/md-editor-mermaid-read.png", animations: "disabled" });
+  await page.screenshot({ path: testInfo.outputPath("md-editor-mermaid-read.png"), animations: "disabled" });
   const firstId = await canvas.locator("svg").getAttribute("id");
 
   await page.getByRole("button", { name: /Theme:/i }).click();
@@ -110,7 +110,7 @@ test("shows a useful error instead of blank output for invalid Mermaid", async (
   });
 });
 
-test("centers a wide editorial column in Read while keeping Split compact", async ({ page }) => {
+test("centers a wide editorial column in Read while keeping Split compact", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await replaceDocument(
@@ -138,7 +138,7 @@ test("centers a wide editorial column in Read while keeping Split compact", asyn
   expect(readGeometry.contentWidth).toBeLessThanOrEqual(961);
   expect(Math.abs(readGeometry.leftGap - readGeometry.rightGap)).toBeLessThanOrEqual(2);
   expect(readGeometry.contentWidth / readGeometry.paneWidth).toBeGreaterThan(0.65);
-  await page.screenshot({ path: "/private/tmp/md-editor-read-wide.png", animations: "disabled" });
+  await page.screenshot({ path: testInfo.outputPath("md-editor-read-wide.png"), animations: "disabled" });
 
   await page.getByRole("button", { name: "Split", exact: true }).click();
   const splitGeometry = await page.evaluate(() => {

@@ -5,6 +5,7 @@ import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, sta
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import ts from "typescript";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const app = path.join(root, "mobile-reader/app");
@@ -19,13 +20,24 @@ for (const name of ["core.js", "bionic.js", "quickread.js", "reader.js"]) {
 }
 
 mkdirSync(path.join(out, "vendor"), { recursive: true });
+const literata = "node_modules/@fontsource-variable/literata";
 const vendor = {
+  "literata.woff2": `${literata}/files/literata-latin-standard-normal.woff2`,
+  "literata-italic.woff2": `${literata}/files/literata-latin-standard-italic.woff2`,
+  "literata-LICENSE.txt": `${literata}/LICENSE`,
   "purify.min.js": "node_modules/dompurify/dist/purify.min.js",
   "marked.umd.js": "node_modules/marked/lib/marked.umd.js",
   "pdf.min.mjs": "node_modules/pdfjs-dist/build/pdf.min.mjs",
   "pdf.worker.min.mjs": "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"
 };
 for (const [name, source] of Object.entries(vendor)) copyFileSync(path.join(root, source), path.join(out, "vendor", name));
+
+// Reuse the desktop WebKit shims, including async iteration of PDF streams.
+const compat = readFileSync(path.join(root, "src/lib/pdfRuntimeCompatibility.ts"), "utf8");
+const { outputText } = ts.transpileModule(compat, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+});
+writeFileSync(path.join(out, "vendor/pdf-compat.js"), outputText);
 
 // Service worker: cache every built file, versioned by content.
 const files = [];

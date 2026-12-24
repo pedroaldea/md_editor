@@ -235,3 +235,108 @@ test("articles without <p> tags still read from where you are", async ({ page })
   await expect(page.locator("#mdr-quickread-host .word")).toHaveText("Frase");
   await expect(page.locator("#mdr-quickread-host .context")).toContainText("número 1 de");
 });
+
+test("keeps the exact Quick Read word across layout changes, Bionic and reopening", async ({ page }) => {
+  const long = Array.from({ length: 480 }, (_, i) => `Palabra${i}`).join(" ");
+  await pasteText(page, long);
+  const player = page.locator("#mdr-quickread-host");
+  await page.click("#quick-open");
+  await player.locator(".progress").evaluate((input: HTMLInputElement) => {
+    input.value = "237";
+    input.dispatchEvent(new Event("input"));
+  });
+  await player.locator("[data-action=faster]").click();
+  await expect(player.locator(".wpm")).toHaveText("380 ppm");
+  await expect(player.locator(".word")).toHaveText("Palabra237");
+  await player.locator("[data-action=close]").click();
+  await page.click("#reader [data-open-settings]");
+  await page.click('[data-setting="bigger"]');
+  await page.getByRole("radio", { name: "Anchos" }).click();
+  await page.getByRole("radio", { name: "1,85" }).click();
+  await page.getByRole("button", { name: "Listo" }).click();
+  await page.click("#bionic-toggle");
+  await page.click("#back");
+  await expect(page.locator(".recent-item")).toBeVisible();
+  await page.reload();
+  await page.click(".recent-item");
+  const target = page.locator("#content mdr-w").filter({ hasText: /^Palabra237$/u });
+  await expect(target).toBeInViewport();
+  expect((await target.boundingBox())!.y).toBeLessThan(110);
+  await page.click("#quick-open");
+  await expect(player.locator(".word")).toHaveText("Palabra237");
+  await expect(player.locator(".wpm")).toHaveText("380 ppm");
+});
+
+test("turns screens and chapters without losing the active chapter", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.locator("#file-input").setInputFiles({
+    name: "viaje.txt", mimeType: "text/plain", buffer: Buffer.from(paragraphs(6000))
+  });
+  await expect(page.locator("#chapter-label")).toHaveText("1 / 23");
+  await page.click("#toc-open");
+  await page.getByRole("button", { name: "Parte 12", exact: true }).click();
+  await expect(page.locator("#chapter-label")).toHaveText("12 / 23");
+  await page.locator("#content p").nth(90).evaluate((p) => p.scrollIntoView());
+  const first = () => page.locator("#content p").evaluateAll((ps) =>
+    ps.findIndex((p) => p.getBoundingClientRect().bottom > document.querySelector(".reader-bar")!.getBoundingClientRect().bottom + 4));
+  expect(await first()).toBe(90);
+  await page.click("#reader [data-open-settings]");
+  await page.getByRole("radio", { name: "Sans" }).click();
+  await page.getByRole("radio", { name: "Finos" }).click();
+  await page.click("#settings .wide");
+  expect(await first()).toBe(90);
+  const box = (await page.locator("#content").boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.9, 240);
+  await expect.poll(first).toBeGreaterThan(90);
+  await page.mouse.click(box.x + box.width * 0.5, 250);
+  await expect(page.locator("#reader")).toHaveClass(/quiet/u);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#reader")).not.toHaveClass(/quiet/u);
+  await page.click("#quick-open");
+  const host = page.locator("#mdr-quickread-host");
+  await expect.poll(() => host.locator(".progress").evaluate((input: HTMLInputElement) => Number(input.max))).toBeGreaterThan(4500);
+  await host.locator(".progress").evaluate((input: HTMLInputElement) => {
+    input.value = "4500";
+    input.dispatchEvent(new Event("input"));
+  });
+  const context = await host.locator(".context").textContent();
+  await host.locator("[data-action=close]").click();
+  await expect(page.locator("#chapter-label")).toHaveText("13 / 23");
+  await page.click("#back");
+  await page.click(".recent-item");
+  await expect(page.locator("#chapter-label")).toHaveText("13 / 23");
+  await page.click("#quick-open");
+  await expect(host.locator(".context")).toHaveText(context!);
+});
+
+test("fits a narrow phone, Markdown tables, links and local HTML", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const long = "palabra".repeat(60);
+  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.locator("#file-input").setInputFiles({
+    name: "nota.md", mimeType: "text/markdown", buffer: Buffer.from(`# Prueba\n\n[enlace](https://example.org)\n\n| Uno | Dos |\n| --- | --- |\n| ${long} | dato |\n\n${long}`)
+  });
+  await expect(page.locator("#content table")).toBeVisible();
+  await expect(page.locator("#content a")).toHaveAttribute("rel", "noopener noreferrer");
+  await fits();
+  await page.click("#reader [data-open-settings]");
+  expect(await page.locator("#settings").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.click("#settings .wide");
+  await page.click("#back");
+  await fits();
+  await page.locator("#file-input").setInputFiles({
+    name: "ensayo.html", mimeType: "text/html", buffer: Buffer.from(`<article><h1>Ensayo</h1><p>${paragraphs(4)}</p></article>`)
+  });
+  await expect(page.locator("#content")).toContainText("Párrafo 4");
+  await fits();
+});
+
+test("explains an oversized decompressed EPUB entry without adding a recent", async ({ page }, info) => {
+  const dir = info.outputPath("large");
+  mkdirSync(path.join(dir, "META-INF"), { recursive: true });
+  writeFileSync(path.join(dir, "META-INF/container.xml"), " ".repeat(8 * 1024 * 1024 + 1));
+  execFileSync("zip", ["-rq", "large.epub", "META-INF"], { cwd: dir });
+  await page.locator("#file-input").setInputFiles(path.join(dir, "large.epub"));
+  await expect(page.locator("#status")).toContainText("demasiado grande");
+  await expect(page.locator(".recent-item")).toHaveCount(0);
+});

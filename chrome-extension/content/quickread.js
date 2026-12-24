@@ -135,6 +135,7 @@
     :host { all: initial; }
     .overlay {
       position: fixed; inset: 0; z-index: 2147483647; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr);
+      padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
       background: var(--bg); color: var(--fg);
       font: 15px/1.4 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       -webkit-font-smoothing: antialiased; animation: mdr-in .16s ease-out;
@@ -146,7 +147,7 @@
     .meta { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
     header button { flex: none; }
     button {
-      all: unset; box-sizing: border-box; cursor: pointer; min-width: 40px; height: 40px; padding: 0 12px;
+      all: unset; box-sizing: border-box; cursor: pointer; touch-action: manipulation; min-width: 40px; height: 40px; padding: 0 12px;
       border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg);
       display: inline-flex; align-items: center; justify-content: center; font: inherit; font-variant-numeric: tabular-nums;
     }
@@ -157,7 +158,7 @@
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     button:disabled { opacity: .4; cursor: default; }
     button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); min-width: 96px; font-weight: 600; }
-    .stage { position: relative; display: grid; place-items: center; overflow: hidden; padding: 0 16px; }
+    .stage { touch-action: manipulation; position: relative; display: grid; place-items: center; overflow: hidden; padding: 0 16px; }
     .reticle { position: absolute; left: 50%; width: 2px; height: 18px; background: var(--accent); opacity: .55; transform: translateX(-50%); }
     .reticle.top { top: calc(50% - var(--size) * .95); }
     .reticle.bottom { top: calc(50% + var(--size) * .95 - 18px); }
@@ -185,6 +186,14 @@
       header, footer { padding: 10px 12px; }
       .hint { display: none; }
       .value { min-width: 64px; }
+      button { min-width: 44px; height: 44px; padding: 0 8px; }
+      .progress { height: 32px; }
+    }
+    @media (max-height: 500px) {
+      .hint, .context { display: none; }
+      header, footer { padding-block: 4px; gap: 4px; }
+      .controls { gap: 4px; }
+      .value { min-width: 60px; }
     }
   `;
 
@@ -214,9 +223,9 @@
             <button type="button" data-action="faster" aria-label="Más rápido">+</button>
           </span>
           <span class="group" role="group" aria-label="Tamaño del texto">
-            <button type="button" data-action="smaller" aria-label="Texto más pequeño">A−</button>
+            <button type="button" data-action="smaller" aria-label="A− Texto más pequeño">A−</button>
             <span class="value size"></span>
-            <button type="button" data-action="bigger" aria-label="Texto más grande">A+</button>
+            <button type="button" data-action="bigger" aria-label="A+ Texto más grande">A+</button>
           </span>
         </div>
         <div class="hint">Espacio leer/pausa · ←/→ palabra · ⇧←/⇧→ frase · ↑/↓ velocidad · [ ] tamaño · Esc cerrar</div>
@@ -226,9 +235,24 @@
 
   let active = null;
 
-  const open = ({ text, title, settings, onSettingsChange, onClose, startIndex = 0, autoStart = false }) => {
+  // One cumulative timeline per speed. Keep punctuation, graphemes and paragraph
+  // pauses identical to playback without rescanning the book on every tick.
+  const timeline = (tokens, wpm, elapsed = [0]) => {
+    const delays = new Map();
+    for (const token of tokens) {
+      let delay = delays.get(token.text);
+      if (!delay || token.paragraphStart) {
+        delay = core.tokenDelay(token, wpm);
+        if (!token.paragraphStart) delays.set(token.text, delay);
+      }
+      elapsed.push(elapsed.at(-1) + delay);
+    }
+    return elapsed;
+  };
+
+  const open = ({ text, tokens = core.tokenize(text), nextTokens, title, settings, onSettingsChange, onClose, startIndex = 0, autoStart = false }) => {
     close();
-    const tokens = core.tokenize(text);
+    let elapsed = timeline(tokens, settings.wpm);
     const host = document.createElement("div");
     host.id = HOST_ID;
     const shadow = host.attachShadow({ mode: "open" });
@@ -277,12 +301,11 @@
         context.hidden = true;
         return;
       }
-      const start = core.sentenceStart(tokens, state.index);
+      const start = Math.max(state.index - 30, core.sentenceStart(tokens, state.index));
       let end = state.index;
-      while (end < tokens.length - 1 && !/[.!?…]["'”’)\]]*$/u.test(tokens[end].text) && !tokens[end + 1].paragraphStart) {
+      while (end < start + 60 && end < tokens.length - 1 && !/[.!?…]["'”’)\]]*$/u.test(tokens[end].text) && !tokens[end + 1].paragraphStart) {
         end += 1;
       }
-      end = Math.min(end, start + 60);
       context.replaceChildren();
       for (let cursor = start; cursor <= end; cursor += 1) {
         const node = cursor === state.index ? document.createElement("mark") : document.createElement("span");
@@ -313,9 +336,11 @@
       before.textContent = parts.before;
       pivot.textContent = parts.pivot;
       after.textContent = parts.after;
-      playButton.textContent = state.playing ? "Pausa" : state.index >= tokens.length - 1 ? "Repetir" : "Leer";
+      // Keep the touch target stable between pointer down and click.
+      const label = state.playing ? "Pausa" : state.index >= tokens.length - 1 ? "Repetir" : "Leer";
+      if (playButton.textContent !== label) playButton.textContent = label;
       progress.value = String(state.index);
-      const left = core.formatDuration(core.remainingTime(tokens, state.index, state.wpm));
+      const left = core.formatDuration(elapsed.at(-1) - elapsed[state.index]);
       meta.textContent = `${(state.index + 1).toLocaleString()} / ${tokens.length.toLocaleString()} · ${left}`;
       $("[data-action='slower']").disabled = state.wpm <= core.LIMITS.wpm[0];
       $("[data-action='faster']").disabled = state.wpm >= core.LIMITS.wpm[1];
@@ -323,6 +348,22 @@
       $("[data-action='bigger']").disabled = state.fontScale >= core.LIMITS.fontScale[1];
       renderContext();
       fit();
+    };
+
+    // Let the first word paint before preparing the rest of a book. Keep
+    // playback continuous even if the first chapter consists of a title.
+    let pending = 0;
+    const extend = () => {
+      const more = nextTokens?.();
+      if (!more?.length) return false;
+      timeline(more, state.wpm, elapsed);
+      for (const token of more) tokens.push(token);
+      progress.max = String(tokens.length - 1);
+      return true;
+    };
+    const preload = () => {
+      if (extend()) pending = requestAnimationFrame(preload);
+      else render();
     };
 
     const stop = () => {
@@ -333,7 +374,7 @@
     const tick = () => {
       if (!state.playing) return;
       state.timer = setTimeout(() => {
-        if (state.index >= tokens.length - 1) {
+        if (state.index >= tokens.length - 1 && !extend()) {
           stop();
           render();
           return;
@@ -346,7 +387,7 @@
 
     const play = () => {
       if (tokens.length === 0) return;
-      if (state.index >= tokens.length - 1) state.index = 0;
+      if (state.index >= tokens.length - 1 && !extend()) state.index = 0;
       state.playing = true;
       render();
       tick();
@@ -359,7 +400,7 @@
       stop();
       state.index = core.clamp(index, 0, Math.max(0, tokens.length - 1));
       render();
-      if (wasPlaying) play();
+      if (wasPlaying && state.index < tokens.length - 1) play();
     };
 
     const sentenceJump = (direction) => {
@@ -375,6 +416,7 @@
 
     const setWpm = (next) => {
       state.wpm = core.clamp(next, core.LIMITS.wpm[0], core.LIMITS.wpm[1]);
+      elapsed = timeline(tokens, state.wpm);
       persist();
       render();
     };
@@ -452,13 +494,20 @@
     active = {
       host,
       state,
+      pause() {
+        if (state.playing) {
+          stop();
+          render();
+        }
+      },
       teardown() {
         stop();
-        onClose?.(state.index);
+        cancelAnimationFrame(pending);
         window.removeEventListener("keydown", onKey, true);
         window.removeEventListener("resize", onResize);
         document.documentElement.style.overflow = previousOverflow;
         host.remove();
+        onClose?.(state.index);
         if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
       }
     };
@@ -466,6 +515,7 @@
     render();
     playButton.focus({ preventScroll: true });
     document.fonts?.ready.then(() => active?.host === host && fit());
+    if (nextTokens) pending = requestAnimationFrame(preload);
     if (autoStart) play();
     return active;
   };

@@ -40,8 +40,8 @@
    */
   const THEMES = Object.freeze({
     light: { label: "Claro", scheme: "light", bg: "#fbfaf7", fg: "#1d1c1a", muted: "#6b675f", line: "#e3dfd6", panel: "#ffffff", accent: "#d1341f", link: "#1f5fbf", code: "#f1eee7", mark: "#ffe58a" },
-    sepia: { label: "Sepia", scheme: "light", bg: "#f5ecd9", fg: "#3a2e21", muted: "#7b6a54", line: "#e3d5b9", panel: "#fbf5e8", accent: "#b4441f", link: "#8a4b12", code: "#ece0c5", mark: "#f3cf73" },
-    dim: { label: "Tenue", scheme: "dark", bg: "#2a2c30", fg: "#cfccc5", muted: "#93908a", line: "#3c3f44", panel: "#323539", accent: "#e58b72", link: "#94b8ea", code: "#34373c", mark: "#6b5a2a" },
+    sepia: { label: "Sepia", scheme: "light", bg: "#f5ecd9", fg: "#3a2e21", muted: "#716047", line: "#e3d5b9", panel: "#fbf5e8", accent: "#b4441f", link: "#8a4b12", code: "#ece0c5", mark: "#f3cf73" },
+    dim: { label: "Tenue", scheme: "dark", bg: "#2a2c30", fg: "#cfccc5", muted: "#a6a39d", line: "#3c3f44", panel: "#323539", accent: "#e58b72", link: "#94b8ea", code: "#34373c", mark: "#6b5a2a" },
     dark: { label: "Oscuro", scheme: "dark", bg: "#131312", fg: "#e9e7e1", muted: "#a29e94", line: "#2f2e2b", panel: "#1d1c1a", accent: "#ff5a43", link: "#7fb0ff", code: "#1d1c1a", mark: "#6b5a2a" }
   });
   const THEME_NAMES = ["auto", ...Object.keys(THEMES)];

@@ -306,7 +306,7 @@ test("chooses and imports an image through the native slash command", async ({ p
   ]));
 });
 
-test("resolves and displays Markdown-relative images through the native asset bridge", async ({ page }) => {
+test("resolves and displays Markdown-relative images through the native asset bridge", async ({ page }, testInfo) => {
   await page.locator(".cm-content").click();
   await page.keyboard.press("Meta+A");
   await page.keyboard.press("Backspace");
@@ -320,7 +320,7 @@ test("resolves and displays Markdown-relative images through the native asset br
     window as Window & { convertedAssetPaths?: string[] }
   ).convertedAssetPaths ?? []);
   expect(convertedPaths).toContain("/workspace/assets/preview diagram.svg");
-  await page.screenshot({ path: "/private/tmp/md-editor-relative-image.png", animations: "disabled" });
+  await page.screenshot({ path: testInfo.outputPath("md-editor-relative-image.png"), animations: "disabled" });
 });
 
 test("falls back to validated native bytes when an image is outside the asset scope", async ({ page }) => {
