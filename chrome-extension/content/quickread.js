@@ -146,7 +146,7 @@
     .meta { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
     header button { flex: none; }
     button {
-      all: unset; box-sizing: border-box; cursor: pointer; min-width: 40px; height: 40px; padding: 0 12px;
+      all: unset; box-sizing: border-box; cursor: pointer; touch-action: manipulation; min-width: 40px; height: 40px; padding: 0 12px;
       border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg);
       display: inline-flex; align-items: center; justify-content: center; font: inherit; font-variant-numeric: tabular-nums;
     }
@@ -157,7 +157,7 @@
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     button:disabled { opacity: .4; cursor: default; }
     button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); min-width: 96px; font-weight: 600; }
-    .stage { position: relative; display: grid; place-items: center; overflow: hidden; padding: 0 16px; }
+    .stage { touch-action: manipulation; position: relative; display: grid; place-items: center; overflow: hidden; padding: 0 16px; }
     .reticle { position: absolute; left: 50%; width: 2px; height: 18px; background: var(--accent); opacity: .55; transform: translateX(-50%); }
     .reticle.top { top: calc(50% - var(--size) * .95); }
     .reticle.bottom { top: calc(50% + var(--size) * .95 - 18px); }
@@ -337,7 +337,9 @@
       before.textContent = parts.before;
       pivot.textContent = parts.pivot;
       after.textContent = parts.after;
-      playButton.textContent = state.playing ? "Pausa" : state.index >= tokens.length - 1 ? "Repetir" : "Leer";
+      // Keep the touch target stable between pointer down and click.
+      const label = state.playing ? "Pausa" : state.index >= tokens.length - 1 ? "Repetir" : "Leer";
+      if (playButton.textContent !== label) playButton.textContent = label;
       progress.value = String(state.index);
       const left = core.formatDuration(elapsed.at(-1) - elapsed[state.index]);
       meta.textContent = `${(state.index + 1).toLocaleString()} / ${tokens.length.toLocaleString()} · ${left}`;
