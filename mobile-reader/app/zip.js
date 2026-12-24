@@ -60,7 +60,13 @@ export async function openZip(buffer) {
         controller.enqueue(chunk);
       }
     }));
-    return new Uint8Array(await new Response(bounded).arrayBuffer());
+    try {
+      return new Uint8Array(await new Response(bounded).arrayBuffer());
+    } catch {
+      // Response.arrayBuffer() can mask the stream error as "Failed to fetch".
+      if (available < 0) throw new Error("El texto del EPUB es demasiado grande.");
+      throw new Error("No se ha podido descomprimir el EPUB.");
+    }
   };
 
   const readText = async (name) => {

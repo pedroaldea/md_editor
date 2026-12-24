@@ -330,3 +330,13 @@ test("fits a narrow phone, Markdown tables, links and local HTML", async ({ page
   await expect(page.locator("#content")).toContainText("Párrafo 4");
   await fits();
 });
+
+test("explains an oversized decompressed EPUB entry without adding a recent", async ({ page }, info) => {
+  const dir = info.outputPath("large");
+  mkdirSync(path.join(dir, "META-INF"), { recursive: true });
+  writeFileSync(path.join(dir, "META-INF/container.xml"), " ".repeat(8 * 1024 * 1024 + 1));
+  execFileSync("zip", ["-rq", "large.epub", "META-INF"], { cwd: dir });
+  await page.locator("#file-input").setInputFiles(path.join(dir, "large.epub"));
+  await expect(page.locator("#status")).toContainText("demasiado grande");
+  await expect(page.locator(".recent-item")).toHaveCount(0);
+});
