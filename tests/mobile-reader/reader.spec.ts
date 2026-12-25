@@ -14,6 +14,12 @@ const pasteText = async (page: Page, text: string) => {
   await expect(page.locator("#reader")).toBeVisible();
 };
 
+const continuous = async (page: Page) => {
+  await page.click("#reader [data-open-settings]");
+  await page.getByRole("radio", { name: "Continua" }).click();
+  await page.click("#settings .wide");
+};
+
 /** A real two-chapter EPUB, zipped with the system zip tool. */
 const makeEpub = () => {
   const dir = mkdtempSync(path.join(tmpdir(), "md-reader-epub-"));
@@ -53,6 +59,7 @@ test.beforeEach(async ({ page }) => {
 
 test("pasted text opens with bionic reading and remembers where you stopped", async ({ page }) => {
   await pasteText(page, paragraphs(60));
+  await continuous(page);
   await expect(page.locator("#content p")).toHaveCount(60);
 
   await page.locator("#bionic-toggle").click();
@@ -80,6 +87,7 @@ test("pasted text opens with bionic reading and remembers where you stopped", as
 
 test("quick read starts at the paragraph on screen and returns to where it stopped", async ({ page }) => {
   await pasteText(page, paragraphs(40));
+  await continuous(page);
   await page.locator("#content p").nth(10).evaluate((element) => element.scrollIntoView({ block: "start" }));
   await page.waitForTimeout(200);
   await page.locator("#quick-open").click();
@@ -118,7 +126,7 @@ test("an EPUB opens as a book with chapters, without running its scripts", async
   expect(await page.evaluate(() => (window as unknown as { hacked?: number }).hacked)).toBeUndefined();
   await expect(page.locator("#chapter-label")).toHaveText("1 / 2");
 
-  await page.locator("#next-chapter").click();
+  await page.locator("#next-page").click();
   await expect(page.locator("#content")).toContainText("segundo capítulo");
   await page.locator("#toc-open").click();
   await page.getByRole("button", { name: "Capítulo uno" }).click();
@@ -239,6 +247,7 @@ test("articles without <p> tags still read from where you are", async ({ page })
 test("keeps the exact Quick Read word across layout changes, Bionic and reopening", async ({ page }) => {
   const long = Array.from({ length: 480 }, (_, i) => `Palabra${i}`).join(" ");
   await pasteText(page, long);
+  await continuous(page);
   const player = page.locator("#mdr-quickread-host");
   await page.click("#quick-open");
   await player.locator(".progress").evaluate((input: HTMLInputElement) => {
@@ -273,6 +282,7 @@ test("turns screens and chapters without losing the active chapter", async ({ pa
     name: "viaje.txt", mimeType: "text/plain", buffer: Buffer.from(paragraphs(6000))
   });
   await expect(page.locator("#chapter-label")).toHaveText("1 / 23");
+  await continuous(page);
   await page.click("#toc-open");
   await page.getByRole("button", { name: "Parte 12", exact: true }).click();
   await expect(page.locator("#chapter-label")).toHaveText("12 / 23");

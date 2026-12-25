@@ -80,7 +80,9 @@
       </header>
       <div class="page">
         <div id="chapter-kicker" hidden></div>
-        <article id="content" class="content" tabindex="-1" aria-label="Texto de la lectura"></article>
+        <div class="page-window">
+          <article id="content" class="content" tabindex="-1" aria-label="Texto de la lectura"></article>
+        </div>
       </div>
       <nav class="chapter-nav" aria-label="Capítulos">
         <button type="button" id="prev-chapter">← Anterior</button>
@@ -89,20 +91,38 @@
       </nav>
       <div class="reader-dock" role="group" aria-label="Herramientas de lectura">
         <div class="progress" aria-hidden="true"><span id="progress-fill"></span></div>
-        <span id="percent"></span>
+        <button type="button" class="icon-button page-turn" id="prev-page" aria-label="Página anterior">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="place"><span id="page-number" role="status"></span><span id="percent"></span></div>
         <button type="button" id="bionic-toggle" class="icon-button" aria-pressed="false" aria-label="Lectura biónica"><b>B</b>io</button>
         <button type="button" id="quick-open" class="icon-button" aria-label="Lectura rápida desde aquí">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l11 7-11 7z" /></svg>Rápida
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l11 7-11 7z" /></svg><span>Rápida</span>
         </button>
         <button type="button" id="quiet" class="icon-button" aria-pressed="false" aria-label="Ocultar controles. Toca el centro para volver">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
         </button>
+        <button type="button" class="icon-button page-turn" id="next-page" aria-label="Página siguiente">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
       </div>
     </section>
+
+    <dialog id="illustration" aria-label="Ilustración ampliada">
+      <form method="dialog"><button class="icon-button" aria-label="Cerrar imagen">×</button></form>
+      <img alt="" />
+    </dialog>
 
     <dialog id="settings" aria-labelledby="settings-title">
       <form method="dialog" class="sheet">
         <h2 id="settings-title">Lectura</h2>
+        <div class="setting">
+          <span>Vista</span>
+          <span class="segmented" role="radiogroup" aria-label="Vista de lectura">
+            <button type="button" role="radio" data-flow="pages">Páginas</button>
+            <button type="button" role="radio" data-flow="scroll">Continua</button>
+          </span>
+        </div>
         <div class="setting">
           <span>Tamaño</span>
           <span class="stepper">

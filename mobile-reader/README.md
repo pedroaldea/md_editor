@@ -43,12 +43,13 @@ Las pruebas de navegador usan WebKit a tamaño iPhone 15 y pantalla desplegada, 
 ## Límites conocidos
 
 - Las páginas que necesitan sesión iniciada o que bloquean descargas automáticas pueden llegar cortadas o fallar: en ese caso, copia el texto y usa **Pegar texto**.
-- Los libros se muestran sin imágenes.
+- Las ilustraciones del EPUB deben estar dentro del archivo. Se admiten JPEG, PNG, GIF, WebP y AVIF si el navegador puede decodificarlos, también dentro de una envoltura SVG con una imagen. No se descargan imágenes remotas ni se ejecutan gráficos SVG. PDF y artículos siguen en vista de texto.
 - iOS puede borrar datos de webs que llevan mucho tiempo sin usarse. La app pide almacenamiento persistente, pero Apple no lo garantiza: en el peor caso se pierde el punto de lectura, no el libro, que sigue en Archivos.
 
 ## Leer un libro
 
-- Toca el lado derecho o izquierdo del **texto** para avanzar o retroceder una pantalla. Al llegar al extremo del capítulo, otro toque cambia de capítulo. Puedes seguir desplazándote normalmente o usar las flechas del teclado.
+- La vista predeterminada es **Páginas**. Usa las flechas inferiores, desliza en horizontal, toca los laterales del texto o usa el teclado. Al llegar al extremo del capítulo, otro toque cambia de capítulo. La barra inferior indica la página dentro del capítulo y el porcentaje del libro. Las páginas se recalculan al girar y cambiar la letra. **Aa → Continua** recupera el desplazamiento vertical.
+- Toca una ilustración para ampliarla. Las importaciones antiguas guardaron solo el texto. Para recuperar las imágenes, usa **Abrir libro o archivo** con el mismo EPUB original y el mismo nombre. Se actualiza la entrada de Recientes y se conserva la posición aunque aparezcan secciones nuevas con imágenes. No borres la entrada anterior.
 - Toca el centro del texto o el botón de ampliar para esconder las barras. Vuelve a tocar el centro o pulsa Escape para recuperarlas. Los enlaces, tablas, bloques de código y selecciones conservan sus gestos.
 - Abre **Aa** para elegir Literata o Sans, tamaño, márgenes, interlineado y tema. Literata latina normal y cursiva se sirve desde la propia app con su licencia OFL. Otros alfabetos usan fuentes del sistema.
 - El índice resalta el capítulo actual. El porcentaje estima el avance por la longitud de texto de cada capítulo y el desplazamiento dentro de él. El marcador usa capítulo, bloque y palabra. Las posiciones antiguas sin palabra siguen abriendo en su bloque.
@@ -58,7 +59,7 @@ Las pruebas de navegador usan WebKit a tamaño iPhone 15 y pantalla desplegada, 
 
 La base IndexedDB sigue siendo `md-reader` versión 1. Se conservan hasta 60 lecturas y las mismas claves de archivo y enlace. El contenido se procesa en el navegador. El service worker almacena la aplicación y sus recursos por versión, nunca la respuesta de `/api/fetch`. Un enlace necesita red al importarlo. Los parámetros de una URL de compartir pueden llegar al servidor antes de que la app los retire de la barra de direcciones. Para leer texto privado, usa Archivos o Pegar texto dentro de la aplicación.
 
-Se comprueba el tamaño antes de abrir archivos. El límite de EPUB y PDF es 64 MiB. Los otros archivos admiten hasta 6 MiB. El lector EPUB procesa como máximo 8 MiB por entrada descomprimida y 32 MiB acumulados de entradas leídas. Son límites de entrada, no garantías de memoria para cualquier dispositivo. El índice sigue el orden de lectura del EPUB y las cabeceras disponibles. No incorpora maquetación fija, imágenes, DRM ni formatos Kindle. El paso de pantalla se basa en la altura disponible y conserva el desplazamiento vertical.
+Se comprueba el tamaño antes de abrir archivos. El límite de EPUB y PDF es 64 MiB. Los otros archivos admiten hasta 6 MiB. El lector EPUB procesa como máximo 8 MiB por entrada descomprimida y 32 MiB acumulados de texto y otros 32 MiB de imágenes. Una imagen que exceda los límites se omite. Son límites de entrada, no garantías de memoria para cualquier dispositivo. El índice sigue el orden de lectura del EPUB y las cabeceras disponibles. No incorpora maquetación fija, DRM ni formatos Kindle.
 
 ## Verificación y Cloudflare
 
@@ -76,6 +77,12 @@ npm run test:extension
 npm run build
 npm run test:e2e -- --workers=2
 npx wrangler deploy --dry-run -c mobile-reader/wrangler.jsonc
+```
+
+Para verificar una actualización real, sirve en otro puerto la compilación anterior de `9337f2e` y ejecuta la prueba con su URL local. Se cambia de versión en el mismo origen, se vuelve a abrir el libro con ilustraciones y se apaga el servidor de prueba antes de volver a leer. Sin la variable de entorno se prueba la reimportación en la versión actual.
+
+```sh
+MD_PREVIOUS_URL=http://127.0.0.1:8892/ npx playwright test -c playwright.mobile-reader.config.ts pages.spec.ts
 ```
 
 El script de construcción copia el motor compartido, las fuentes y la compatibilidad PDF de escritorio a `dist-mobile-reader/`. El Worker se define en `mobile-reader/wrangler.jsonc`, con `worker/index.js` como entrada y los recursos estáticos publicados en la raíz. Para probar una versión candidata, usa `npm run dev:mobile-reader` o una instancia de pruebas independiente. La biblioteca pertenece al origen de cada instalación. Un origen nuevo no tendrá los libros del anterior.

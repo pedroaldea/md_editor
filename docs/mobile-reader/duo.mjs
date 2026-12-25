@@ -61,7 +61,8 @@ async function run(page, name, sizes) {
       await page.waitForSelector("#content p");
       await page.evaluate(() => document.fonts.ready);
     }
-    await inspect(page, "#content, #next-chapter", safe, false);
+    await inspect(page, ".page-window, #prev-page, #next-page", safe);
+    assert(await page.evaluate(() => scrollY === 0 && document.documentElement.scrollHeight === innerHeight));
     await inspect(page, ".reader-bar button:visible, .reader-dock button:visible", safe);
     await shot(page, label);
     await page.click("#reader [data-open-settings]");
@@ -73,7 +74,7 @@ async function run(page, name, sizes) {
     await inspect(page, "#toc", safe);
     await page.keyboard.press("Escape");
     if (!anchor) {
-      await page.locator("#content p").nth(80).evaluate(p => p.scrollIntoView());
+      await page.click("#next-page");
       await page.keyboard.press("ArrowRight");
     }
     if (name === "installed") {

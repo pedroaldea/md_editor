@@ -33,20 +33,20 @@ export async function openZip(buffer) {
     offset += 46 + nameLength + extraLength + commentLength;
   }
 
-  // Count only the entries actually read (no cover art), using real output
-  // bytes so a very small compressed book cannot exhaust a phone's memory.
-  let remaining = 32 * 1024 * 1024;
-  const read = async (name) => {
+  // Count actual output bytes. Optional art must not exhaust the text budget.
+  const remaining = { text: 32 * 1024 * 1024, image: 32 * 1024 * 1024 };
+  const read = async (name, kind = "text") => {
+    if (kind === "image" && remaining.image <= 0) return null;
     const entry = entries.get(name);
     if (!entry) return null;
     const local = entry.localOffset;
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     const data = new Uint8Array(buffer, start, entry.compressedSize);
-    let available = Math.min(remaining, 8 * 1024 * 1024);
+    let available = Math.min(remaining[kind], 8 * 1024 * 1024);
     const charge = (size) => {
       available -= size;
       if (available < 0) throw new Error("El texto del EPUB es demasiado grande.");
-      remaining -= size;
+      remaining[kind] -= size;
     };
     if (entry.method === 0) {
       charge(data.length);

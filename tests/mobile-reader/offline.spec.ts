@@ -65,6 +65,9 @@ test("offline handoff across pages, rotation, Quick Read and a cold reopen of an
   await page.locator("#file-input").setInputFiles(book);
   await expect(page.locator("#chapter-label")).toHaveText("1 / 22", { timeout: 20_000 });
   await expect(page.locator("#percent")).toHaveText("0 %");
+  await page.click("#reader [data-open-settings]");
+  await page.getByRole("radio", { name: "Continua" }).click();
+  await page.click("#settings .wide");
   await page.click("#next-chapter");
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight / 2));
   await page.keyboard.press("ArrowRight");

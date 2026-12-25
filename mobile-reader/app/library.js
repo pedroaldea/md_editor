@@ -4,6 +4,9 @@
 const DB_NAME = "md-reader";
 const STORE = "items";
 const KEEP = 60;
+// Art has no openedAt index entry. Scrolling, saving and listing books
+// should not clone megabytes of images for each position update.
+const artKey = (id) => "art:" + id;
 
 let dbPromise = null;
 
@@ -38,14 +41,38 @@ export const itemId = (item) => `${item.kind}:${item.source}:${item.title}`;
 
 export async function save(item) {
   const now = Date.now();
-  const existing = await get(item.id);
+  const existing = await run("readonly", (store) => store.get(item.id));
   const record = { position: { chapter: 0, block: 0, progress: 0 }, addedAt: now, ...existing, ...item, openedAt: now };
-  await run("readwrite", (store) => store.put(record));
+  // Older imports skipped every image-only spine item. Reimporting the
+  // original file restores its art while keeping the legacy text coordinates.
+  if (existing?.kind === "epub" && !existing.hasArt && item.images?.length) {
+    const textIndices = item.chapters.flatMap((chapter, i) => chapter.imageOnly ? [] : [i]);
+    const chapter = textIndices[existing.position?.chapter || 0];
+    if (chapter !== undefined) record.position = { ...existing.position, chapter };
+  }
+  const { images, ...book } = record;
+  await run("readwrite", (store) => {
+    store.put({ ...book, hasArt: Boolean(images?.length) });
+    if (images?.length) store.put({ id: artKey(item.id), images });
+    else if (existing?.hasArt) store.delete(artKey(item.id));
+  });
   await trim();
   return record;
 }
 
-export const get = (id) => run("readonly", (store) => store.get(id));
+export async function get(id) {
+  let book;
+  await run("readonly", (store) => {
+    const request = store.get(id);
+    request.onsuccess = () => {
+      book = request.result;
+      if (!book?.hasArt) return;
+      const art = store.get(artKey(id));
+      art.onsuccess = () => { book.images = art.result?.images; };
+    };
+  });
+  return book;
+}
 
 /** Recent items without their (large) chapter text. */
 export async function list() {
@@ -74,13 +101,18 @@ export async function savePosition(id, position) {
   });
 }
 
-export const remove = (id) => run("readwrite", (store) => store.delete(id));
+function removeBook(store, id) {
+  store.delete(id);
+  store.delete(artKey(id));
+}
+
+export const remove = (id) => run("readwrite", (store) => removeBook(store, id));
 
 async function trim() {
   await run("readwrite", (store) => {
     const keys = store.index("openedAt").getAllKeys();
     keys.onsuccess = () => {
-      for (const id of keys.result.slice(0, -KEEP)) store.delete(id);
+      for (const id of keys.result.slice(0, -KEEP)) removeBook(store, id);
     };
   });
 }

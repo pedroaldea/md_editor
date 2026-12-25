@@ -639,3 +639,67 @@ dialog { overscroll-behavior: contain; }
 }
 
 ::highlight(resume) { background-color: var(--mark); }
+
+/* The viewport clips complete CSS columns. Only the current chapter is laid out. */
+.place { flex: 1; min-width: 0; }
+.page-turn, #page-number { display: none; }
+#reader.paged {
+  position: fixed;
+  inset: 0 var(--safe-right) auto var(--safe-left);
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 0;
+  overflow: clip;
+}
+.paged .reader-bar, .paged .reader-dock { position: static; transform: none; }
+.paged .reader-dock { position: relative; inset: auto; gap: 2px; padding-inline: 5px; }
+.paged .chapter-nav, .paged #chapter-kicker { display: none; }
+.paged .page {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding-block: clamp(10px, 2.4dvh, 26px) 6px;
+}
+.paged .page-window { height: 100%; overflow: clip; touch-action: pan-y pinch-zoom; }
+.paged .content {
+  height: 100%;
+  column-count: 1;
+  column-fill: auto;
+  column-gap: 32px;
+  transform: translateX(var(--offset, 0px));
+  orphans: 2;
+  widows: 2;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+}
+.paged .content :is(h1,h2,h3,h4) { break-after: avoid; }
+.paged .content :is(pre, table) { overflow: visible; }
+.paged .content table { display: table; width: 100%; table-layout: fixed; }
+.paged .content :is(td, th, pre) { overflow-wrap: anywhere; }
+.paged .page-turn { display: inline-flex; align-items: center; justify-content: center; color: var(--link); }
+.paged .page-turn:disabled { color: var(--muted); }
+.paged .icon-button { padding-inline: 6px; touch-action: manipulation; }
+.paged .place { text-align: center; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.paged #page-number { display: block; font-size: 13px; font-weight: 600; }
+.paged #percent { padding: 0; font-size: 12px; }
+.paged.quiet { grid-template-rows: var(--safe-top) minmax(0, 1fr) var(--safe-bottom); }
+.paged.quiet :is(.reader-dock, .reader-bar) { visibility: hidden; overflow: hidden; padding: 0; }
+@media (max-width: 360px) {
+  .paged #quick-open span { display: none; }
+  .paged #quick-open svg { margin: 0; }
+}
+.content img {
+  display: block;
+  max-width: 100%;
+  max-height: var(--leaf-height, 75dvh);
+  margin: 0 auto;
+  object-fit: contain;
+  break-inside: avoid;
+  cursor: zoom-in;
+}
+.content figcaption { color: var(--muted); font: italic .82em/1.35 var(--serif); text-align: center; }
+#illustration { width: fit-content; max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 16px); }
+#illustration form { text-align: right; }
+#illustration button { font-size: 24px; }
+#illustration img { display: block; max-width: 100%; max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 96px); object-fit: contain; }
