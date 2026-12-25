@@ -4,6 +4,7 @@ import { cleanHtml, fromFile, fromText, fromWebPage } from "./sources.js";
 import { capture, restore, leafBlocks, quickSession, chapterWeights } from "./position.js";
 import { layoutPages } from "./pages.js";
 import { chapterClock, recordTurn, resetClock } from "./pace.js";
+import { setupLookup } from "./lookup.js";
 import { setupNotebook } from "./notebook.js";
 import * as library from "./library.js";
 
@@ -289,7 +290,7 @@ async function renderRecent() {
 let current = null;
 let saveTimer = 0;
 
-const notes = setupNotebook(() => current, (chapter, find) => {
+function jumpToText(chapter, find) {
   const previous = bookmark();
   if (chapter !== current.chapter) renderChapter(chapter);
   const target = find();
@@ -302,10 +303,15 @@ const notes = setupNotebook(() => current, (chapter, find) => {
   const prefix = document.createRange();
   prefix.selectNodeContents(current.blocks[index]);
   prefix.setEnd(target.startContainer, target.startOffset);
-  const word = core.tokenize(prefix.toString()).length;
+  // A substring can start in the middle of a word. Resume at that word.
+  const before = prefix.toString();
+  const word = core.tokenize(before.replace(/\S+$/u, "")).length;
   returnTo({ chapter, block: index, word, start: false });
   savePosition();
-});
+}
+
+const lookup = setupLookup(() => current, jumpToText);
+const notes = setupNotebook(() => current, jumpToText, lookup.open);
 
 const bar = $(".reader-bar");
 const dock = $(".reader-dock");
@@ -400,6 +406,7 @@ function renderChapter(index, position) {
   if (bionicOn) bionic.applyTo(content);
   current.blocks = leafBlocks(content);
   current.clock = chapterClock(current.blocks);
+  lookup.paint();
   notes.paint().catch(() => {});
 
   const many = item.chapters.length > 1;
@@ -531,6 +538,7 @@ function showHome() {
   readerScreen.classList.remove("quiet");
   if (current) releaseImages();
   current = null;
+  lookup.reset();
   notes.paint();
   readerScreen.hidden = true;
   home.hidden = false;

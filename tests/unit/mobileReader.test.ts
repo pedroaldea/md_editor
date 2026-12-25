@@ -191,3 +191,21 @@ describe("reading anchors", () => {
     expect(session.read()).toEqual([]);
   });
 });
+
+describe("in-book lookups", () => {
+  it("recognizes a single word even with Spanish punctuation", async () => {
+    const { singleWord } = await import("../../mobile-reader/app/dictionary.js");
+    expect(singleWord("  «¿Cancio\u0301n?» ")).toBe("canción");
+    expect(singleWord("dos palabras")).toBe("");
+    expect(singleWord("https://ejemplo.es")).toBe("");
+  });
+
+  it("matches accent variants literally while keeping ñ distinct from n", async () => {
+    const { phrasePattern } = await import("../../mobile-reader/app/book-search.js");
+    expect("acción Accio\u0301n ACCION".match(phrasePattern("Acción"))).toHaveLength(3);
+    expect("año an\u0303o ano".match(phrasePattern("ano"))).toEqual(["ano"]);
+    expect("año an\u0303o ano".match(phrasePattern("año"))).toHaveLength(2);
+    expect("abc+ [a-c]+".match(phrasePattern("[a-c]+"))).toEqual(["[a-c]+"]);
+    expect(phrasePattern("  ")).toBeNull();
+  });
+});
