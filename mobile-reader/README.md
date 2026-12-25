@@ -20,6 +20,12 @@ En **Aa → Páginas**, la doble página se activa por defecto cuando caben dos 
 
 Debajo del título aparece el tiempo aproximado hasta el fin del capítulo. Empieza en 220 palabras por minuto y aprende del paso de página hacia delante. Descarta los saltos rápidos y las pausas largas. Solo guarda el promedio y el número de muestras en el dispositivo. En vista continua usa el avance de la barra y el ritmo ya aprendido. La velocidad de lectura rápida se ajusta por separado.
 
+## Al recargar
+
+Al recargar la misma pestaña con un libro abierto se recupera la posición de lectura. La lectura rápida vuelve en pausa y una nota a medio escribir vuelve como borrador. Pulsa **Guardar** para incorporarla al cuaderno. Si vuelves a la biblioteca antes de recargar, seguirás en la biblioteca.
+
+La pestaña usa una referencia temporal en sessionStorage para cubrir guardados pendientes en IndexedDB. No duplica libros ni imágenes. El borrador puede perderse al cerrar la pestaña o si el sistema termina la app sin avisar. La recuperación al recargar requiere conservar los datos del sitio en el mismo navegador o app instalada.
+
 ## Subrayados y recuperación
 
 Selecciona texto, pulsa **Subrayar y anotar**, elige un color y añade una nota si quieres. El icono de marcador del libro permite volver a una cita. Los navegadores compatibles con CSS Custom Highlight muestran los colores sobre el texto. Las citas se asocian al libro, capítulo y fragmento. El acceso directo puede fallar si cambias la edición, el nombre del archivo o el contenido.

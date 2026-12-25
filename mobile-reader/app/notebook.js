@@ -134,12 +134,34 @@ export function setupNotebook(reading, jump) {
       section: item.chapters[chapter].title || "Lectura", chapter, offset: prefix.toString().length,
       quote, created: Date.now() };
     getSelection().removeAllRanges();
+    edit(draft);
+  });
+
+  function edit(clip) {
+    draft = clip;
+    const { quote, note, color } = clip;
     $("#quote").textContent = quote.slice(0, 4000);
-    $("#annotation-text").value = "";
+    $("#annotation-text").value = note || "";
+    if (colors.includes(color)) $(`input[name=ink][value="${color}"]`).checked = true;
     $("#annotation-save").disabled = !quote.trim() || quote.length > 4000;
     $("#annotation-status").textContent = $("#annotation-save").disabled ? "Selecciona entre 1 y 4000 caracteres." : "";
     editor.showModal();
-  });
+  }
+
+  function pending() {
+    if (!editor.open || !draft?.quote.trim() || draft.quote.length > 4000) return null;
+    return { ...draft, note: $("#annotation-text").value, color: $("input[name=ink]:checked").value };
+  }
+
+  async function resume(value) {
+    const clip = checkedClip(value);
+    const book = reading();
+    if (clip.book !== book?.item.id || clip.chapter !== book.chapter) return;
+    // A save in flight during reload may already have committed.
+    const saved = await library.clips(clip.book, clip.chapter);
+    if (reading() === book && !saved.some(entry => entry.id === clip.id)) edit(clip);
+  }
+
   $("#annotation-save").addEventListener("click", async () => {
     $("#annotation-save").disabled = true;
     try {
@@ -281,5 +303,5 @@ export function setupNotebook(reading, jump) {
       await paint();
     } catch { status.textContent = "Error al restaurar. Comprueba el espacio disponible."; }
   };
-  return paint;
+  return { paint, pending, resume };
 }
