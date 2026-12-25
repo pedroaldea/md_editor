@@ -350,3 +350,41 @@ test("explains an oversized decompressed EPUB entry without adding a recent", as
   await expect(page.locator("#status")).toContainText("demasiado grande");
   await expect(page.locator(".recent-item")).toHaveCount(0);
 });
+
+test("named themes follow the system, preview in place and carry over to Quick Read", async ({ page }) => {
+  await page.setViewportSize({ width: 382, height: 580 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(19, 19, 18)");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(251, 250, 247)");
+  await page.getByRole("button", { name: /Tema actual, Automático/ }).click();
+  const options = page.getByRole("radiogroup", { name: "Tema" }).getByRole("radio");
+  await expect(options).toHaveText(["Auto", "AaClaro", "AaSepia", "AaTenue", "AaOscuro"]);
+  await expect(page.locator("#size-value")).toBeHidden();
+  await page.getByRole("radio", { name: "Tenue" }).click();
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(42, 44, 48)");
+  await page.click("#settings .wide");
+
+  await pasteText(page, paragraphs(60));
+  await page.click("#next-page");
+  await expect(page.locator("#page-number")).toHaveText(/^2 \//);
+  await page.getByRole("button", { name: /Tema actual, Tenue/ }).click();
+  await page.getByRole("radio", { name: "Tenue" }).press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Oscuro" })).toBeChecked();
+  await page.click("#settings .wide");
+  await expect(page.locator("#page-number")).toHaveText(/^2 \//);
+  await page.click("#quick-open");
+  await expect(page.locator("#mdr-quickread-host .overlay")).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(page.getByRole("button", { name: /Tema actual, Oscuro/ })).toBeVisible();
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(19, 19, 18)");
+
+  await page.click("#home [data-open-settings]");
+  for (const viewport of [{ width: 320, height: 560 }, { width: 594, height: 368 }]) {
+    await page.setViewportSize(viewport);
+    const sheet = page.locator("#settings .sheet");
+    await sheet.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(page.getByRole("button", { name: "Listo" })).toBeInViewport({ ratio: 1 });
+    expect(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+});

@@ -31,6 +31,10 @@
     <main id="home" class="screen">
       <header class="home-head">
         <h1>Md Reader</h1>
+        <button type="button" class="icon-button theme-button" data-open-themes aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></svg>
+          Tema
+        </button>
         <button type="button" class="icon-button" data-open-settings aria-label="Ajustes de lectura">Aa</button>
       </header>
 
@@ -76,6 +80,10 @@
         <button type="button" id="toc-open" class="icon-button" aria-label="Capítulos">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" /></svg>
         </button>
+        <button type="button" class="icon-button theme-button" data-open-themes aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></svg>
+          Tema
+        </button>
         <button type="button" class="icon-button" data-open-settings aria-label="Ajustes de lectura">Aa</button>
       </header>
       <div class="page">
@@ -114,56 +122,57 @@
     </dialog>
 
     <dialog id="settings" aria-labelledby="settings-title">
-      <form method="dialog" class="sheet">
-        <h2 id="settings-title">Lectura</h2>
-        <div class="setting">
-          <span>Vista</span>
-          <span class="segmented" role="radiogroup" aria-label="Vista de lectura">
-            <button type="button" role="radio" data-flow="pages">Páginas</button>
-            <button type="button" role="radio" data-flow="scroll">Continua</button>
-          </span>
+      <form method="dialog" class="reading-settings">
+        <header class="settings-head">
+          <h2 id="settings-title">Lectura</h2>
+          <button class="wide" value="close">Listo</button>
+        </header>
+        <div class="sheet">
+          <div id="theme-options" class="swatches" role="radiogroup" aria-label="Tema"></div>
+          <div class="setting">
+            <span>Vista</span>
+            <span class="segmented" role="radiogroup" aria-label="Vista de lectura">
+              <button type="button" role="radio" data-flow="pages">Páginas</button>
+              <button type="button" role="radio" data-flow="scroll">Continua</button>
+            </span>
+          </div>
+          <div class="setting">
+            <span>Tamaño</span>
+            <span class="stepper">
+              <button type="button" data-setting="smaller" aria-label="A− Letra más pequeña">A−</button>
+              <output id="size-value"></output>
+              <button type="button" data-setting="bigger" aria-label="A+ Letra más grande">A+</button>
+            </span>
+          </div>
+          <div class="setting">
+            <span>Letra</span>
+            <span class="segmented" role="radiogroup" aria-label="Tipografía">
+              <button type="button" role="radio" data-font="serif">Serif</button>
+              <button type="button" role="radio" data-font="sans">Sans</button>
+            </span>
+          </div>
+          <div class="setting">
+            <span>Márgenes</span>
+            <span class="segmented" role="radiogroup" aria-label="Márgenes">
+              <button type="button" role="radio" data-choice="readerWidth" value="820">Finos</button>
+              <button type="button" role="radio" data-choice="readerWidth" value="680">Medios</button>
+              <button type="button" role="radio" data-choice="readerWidth" value="540">Anchos</button>
+            </span>
+          </div>
+          <div class="setting">
+            <span>Interlineado</span>
+            <span class="segmented" role="radiogroup" aria-label="Interlineado">
+              <button type="button" role="radio" data-choice="spacing" value="1.4">1,4</button>
+              <button type="button" role="radio" data-choice="spacing" value="1.6">1,6</button>
+              <button type="button" role="radio" data-choice="spacing" value="1.85">1,85</button>
+            </span>
+          </div>
+          <div class="setting">
+            <label for="fixation">Resalte biónico</label>
+            <input id="fixation" type="range" min="0.2" max="0.8" step="0.05" />
+          </div>
+          <p class="preview" id="bionic-preview">El mar amaneció en calma.</p>
         </div>
-        <div class="setting">
-          <span>Tamaño</span>
-          <span class="stepper">
-            <button type="button" data-setting="smaller" aria-label="A− Letra más pequeña">A−</button>
-            <output id="size-value"></output>
-            <button type="button" data-setting="bigger" aria-label="A+ Letra más grande">A+</button>
-          </span>
-        </div>
-        <div class="setting">
-          <span>Letra</span>
-          <span class="segmented" role="radiogroup" aria-label="Tipografía">
-            <button type="button" role="radio" data-font="serif">Serif</button>
-            <button type="button" role="radio" data-font="sans">Sans</button>
-          </span>
-        </div>
-        <div class="setting">
-          <span>Márgenes</span>
-          <span class="segmented" role="radiogroup" aria-label="Márgenes">
-            <button type="button" role="radio" data-choice="readerWidth" value="820">Finos</button>
-            <button type="button" role="radio" data-choice="readerWidth" value="680">Medios</button>
-            <button type="button" role="radio" data-choice="readerWidth" value="540">Anchos</button>
-          </span>
-        </div>
-        <div class="setting">
-          <span>Interlineado</span>
-          <span class="segmented" role="radiogroup" aria-label="Interlineado">
-            <button type="button" role="radio" data-choice="spacing" value="1.4">1,4</button>
-            <button type="button" role="radio" data-choice="spacing" value="1.6">1,6</button>
-            <button type="button" role="radio" data-choice="spacing" value="1.85">1,85</button>
-          </span>
-        </div>
-        <div class="setting">
-          <span>Tema</span>
-          <span id="theme-options" class="swatches" role="radiogroup" aria-label="Tema"></span>
-        </div>
-        <div class="setting">
-          <label for="fixation">Resalte biónico</label>
-          <input id="fixation" type="range" min="0.2" max="0.8" step="0.05" />
-        </div>
-        <p class="preview" id="bionic-preview">El mar amaneció en calma.</p>
-        <button class="primary wide" value="close">Listo</button>
       </form>
     </dialog>
 

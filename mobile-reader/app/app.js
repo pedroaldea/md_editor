@@ -45,7 +45,9 @@ const bionicStyle = document.createElement("style");
 document.head.append(themeStyle, bionicStyle);
 
 const saveSettings = (patch) => {
-  const anchor = current && !quickRead.isOpen() ? bookmark() : null;
+  // A palette preview never changes text geometry. Keep the current page or scroll offset intact.
+  const paletteOnly = patch.theme !== undefined && Object.keys(patch).length === 1;
+  const anchor = current && !paletteOnly && !quickRead.isOpen() ? bookmark() : null;
   const redraw = bionicOn && patch.bionicFixation !== undefined;
   settings = normalize({ ...settings, ...patch });
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -79,6 +81,10 @@ function applySettings() {
 
   $("#size-value").textContent = `${settings.readerFontSize}px`;
   document.querySelectorAll("button[data-font]").forEach((button) => button.setAttribute("aria-checked", String(button.dataset.font === settings.readerFont)));
+  const activeTheme = core.THEMES[settings.theme]?.label || "Automático";
+  for (const button of document.querySelectorAll("[data-open-themes]")) {
+    button.setAttribute("aria-label", `Tema actual, ${activeTheme}. Cambiar tema`);
+  }
   document.querySelectorAll("[data-theme-option]").forEach((button) => button.setAttribute("aria-checked", String(button.dataset.themeOption === settings.theme)));
   $("#fixation").value = String(settings.bionicFixation);
   for (const radio of document.querySelectorAll('#settings [role="radio"]')) {
@@ -91,16 +97,24 @@ function applySettings() {
 
 $("#theme-options").innerHTML = core.THEME_NAMES.map((name) => {
   const theme = core.THEMES[name];
-  const fill = theme ? theme.bg : "linear-gradient(135deg, #fbfaf7 50%, #131312 50%)";
-  const label = theme ? theme.label : "Automático";
-  return `<button type="button" role="radio" class="swatch" data-theme-option="${name}" aria-label="${label}" title="${label}"><span style="background:${fill}"></span></button>`;
+  const label = theme?.label || "Automático";
+  const sample = theme
+    ? `<span aria-hidden="true" style="background:${theme.bg};color:${theme.fg}">Aa</span>`
+    : '<span aria-hidden="true" class="auto-sample"></span>';
+  return `<button type="button" role="radio" class="swatch" data-theme-option="${name}" aria-label="${label}">${sample}${theme?.label || "Auto"}</button>`;
 }).join("");
 
 document.addEventListener("click", (event) => {
   const target = event.target.closest?.("button");
   if (!target) return;
-  if (target.matches("[data-open-settings]")) $("#settings").showModal();
-  else if (target.dataset.setting === "smaller") saveSettings({ readerFontSize: settings.readerFontSize - 1 });
+  if (target.matches("[data-open-settings], [data-open-themes]")) {
+    const themesOnly = target.hasAttribute("data-open-themes");
+    const dialog = $("#settings");
+    dialog.classList.toggle("themes-only", themesOnly);
+    $("#settings-title").textContent = themesOnly ? "Tema de lectura" : "Lectura";
+    dialog.showModal();
+    dialog.querySelector(".sheet").scrollTop = 0;
+  } else if (target.dataset.setting === "smaller") saveSettings({ readerFontSize: settings.readerFontSize - 1 });
   else if (target.dataset.setting === "bigger") saveSettings({ readerFontSize: settings.readerFontSize + 1 });
   else if (target.dataset.choice) saveSettings({ [target.dataset.choice]: Number(target.value) });
   else if (target.dataset.flow) saveSettings({ flow: target.dataset.flow });
