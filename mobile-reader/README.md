@@ -10,6 +10,10 @@ Web instalable para leer artículos, libros y textos en el iPhone con lectura bi
 - **Lectura**: Bionic, lectura rápida desde la palabra visible o guardada, temas (Auto, Claro, Sepia, Tenue, Oscuro), tamaño y tipografía.
 - **Recientes**: guarda lo leído en el propio iPhone (IndexedDB) y vuelve al punto donde lo dejaste. Los archivos y el texto pegado en la app se procesan localmente. Los enlaces que pides descargar pasan por el Worker.
 
+## Temas de lectura
+
+Toca **Tema** en la biblioteca o en la barra superior del libro. Prueba **Claro**, **Sepia**, **Tenue** y **Oscuro** sobre la página actual. **Auto** sigue el aspecto del sistema. El cambio se guarda al elegirlo y se aplica también a la lectura rápida. Pulsa **Listo** para cerrar. En **Aa** tienes los mismos temas junto con la letra y la distribución de la página.
+
 ## Instalar en el iPhone
 
 1. Abre https://md-reader.pedro-aldea.workers.dev en Chrome (o Safari).
