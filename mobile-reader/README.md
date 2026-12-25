@@ -20,6 +20,18 @@ En **Aa → Páginas**, la doble página se activa por defecto cuando caben dos 
 
 Debajo del título aparece el tiempo aproximado hasta el fin del capítulo. Empieza en 220 palabras por minuto y aprende del paso de página hacia delante. Descarta los saltos rápidos y las pausas largas. Solo guarda el promedio y el número de muestras en el dispositivo. En vista continua usa el avance de la barra y el ritmo ya aprendido. La velocidad de lectura rápida se ajusta por separado.
 
+## Buscador y diccionario
+
+Pulsa la **lupa** en la barra inferior y elige **En el libro**. También puedes usar Ctrl+F o ⌘F. Pulsa **Buscar** para buscar una palabra o frase en el texto de todos los capítulos, incluidas las páginas de PDF con texto extraíble. Se ignoran las mayúsculas y las tildes de las vocales y se distingue la ñ. Los resultados incluyen capítulo y contexto en tandas de 24. Toca una coincidencia para ir al pasaje. La lectura rápida arranca en la palabra encontrada. El resaltado temporal de búsqueda es independiente del cuaderno.
+
+Para consultar una palabra, selecciónala y pulsa **Definir**, o escríbela en **Lupa → Diccionario**. El diccionario español se guarda con la app al completar la primera carga con conexión. Las búsquedas y consultas se procesan en el dispositivo. Si decides abrir la fuente pulsando **Wikcionario**, el navegador abrirá la entrada correspondiente en esa web. El diccionario es una selección de hasta cinco acepciones por entrada. Si falta una forma, prueba su singular o infinitivo.
+
+### Datos abiertos del diccionario
+
+El recurso `app/es.zip` es una adaptación del trabajo de los [colaboradores de Wikcionario en español](https://es.wiktionary.org/) publicado bajo [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.es). Se puede consultar la autoría de cada artículo en su historial. Datos de [Kaikki.org](https://kaikki.org/eswiktionary/Espa%C3%B1ol/index.html) extraídos con [Wiktextract](https://github.com/tatuylonen/wiktextract) el 18 de diciembre de 2026 a partir del volcado de 1 de diciembre de 2026. La adaptación del diccionario se distribuye bajo la misma licencia. Se han seleccionado y normalizado definiciones y formas de una palabra, omitido ejemplos y traducciones y comprimido el índice por bloques.
+
+La compilación usa directamente el ZIP incluido. Para regenerarlo manualmente con Python 3, usa el [JSONL comprimido de Kaikki](https://kaikki.org/eswiktionary/Espa%C3%B1ol/kaikki.org-dictionary-Espa%C3%B1ol.jsonl.gz) como argumento de `python3 scripts/pack-spanish-dictionary.py` desde la raíz. El origen se actualiza periódicamente. La versión usada tiene SHA-256 `3afd13d9f8481c0919ff39fe220468dc3d381edbb3ab4a76c643513b474e01f2`. El ZIP resultante ocupa 7.661.258 bytes y contiene 97.703 lemas y 481.266 formas que remiten a un lema. Solo se descomprimen los bloques consultados.
+
 ## Al recargar
 
 Al recargar la misma pestaña con un libro abierto se recupera la posición de lectura. La lectura rápida vuelve en pausa y una nota a medio escribir vuelve como borrador. Pulsa **Guardar** para incorporarla al cuaderno. Si vuelves a la biblioteca antes de recargar, seguirás en la biblioteca.

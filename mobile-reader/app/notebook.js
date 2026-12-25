@@ -1,3 +1,4 @@
+import { singleWord } from "./dictionary.js";
 import * as library from "./library.js";
 
 const $ = selector => document.querySelector(selector);
@@ -5,6 +6,8 @@ const content = $("#content");
 const notebook = $("#notebook");
 const editor = $("#annotation");
 const action = $("#mark-selection");
+const actions = $("#selection-actions");
+const define = $("#define-selection");
 const status = $("#notebook-status");
 const colors = ["gold", "mint", "iris"];
 const format = "md-reader-notebook-1";
@@ -74,7 +77,7 @@ function markdown(entries) {
   ].filter(Boolean).join("\n\n")).join("\n\n---\n\n");
 }
 
-export function setupNotebook(reading, jump) {
+export function setupNotebook(reading, jump, openDictionary) {
   let selection;
   let draft;
   let entries = [];
@@ -93,7 +96,7 @@ export function setupNotebook(reading, jump) {
   async function paint() {
     const version = ++generation;
     for (const color of colors) CSS.highlights?.delete(color);
-    action.hidden = true;
+    actions.hidden = true;
     const book = reading();
     if (!book || !CSS.highlights || !globalThis.Highlight) return;
     const local = await library.clips(book.item.id, book.chapter);
@@ -113,16 +116,23 @@ export function setupNotebook(reading, jump) {
     const selected = getSelection();
     const available = reading() && !reading().quick && !$("dialog[open]") && selected?.rangeCount &&
       !selected.isCollapsed && content.contains(selected.anchorNode) && content.contains(selected.focusNode);
-    action.hidden = !available;
+    actions.hidden = !available;
     selection = available ? selected.getRangeAt(0).cloneRange() : null;
+    if (available) define.hidden = !singleWord(selection.toString());
   });
-  action.addEventListener("mousedown", event => event.preventDefault());
+  actions.addEventListener("mousedown", event => event.preventDefault());
   // Native selection handles can collapse before the synthetic click on iOS.
-  action.addEventListener("touchend", event => {
-    if (!selection || event.touches.length) return;
+  actions.addEventListener("touchend", event => {
+    if (!selection || event.touches.length || !event.target.matches("button")) return;
     event.preventDefault();
-    action.click();
+    event.target.click();
   }, { passive: false });
+  define.addEventListener("click", () => {
+    const word = selection && singleWord(selection.toString());
+    if (!word) return;
+    getSelection().removeAllRanges();
+    openDictionary(word);
+  });
   action.addEventListener("click", () => {
     if (!selection || !reading()) return;
     const { item, chapter } = reading();

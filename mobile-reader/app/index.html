@@ -111,6 +111,9 @@
         <button type="button" id="quick-open" class="icon-button" aria-label="Lectura rápida desde aquí">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l11 7-11 7z" /></svg><span>Rápida</span>
         </button>
+        <button type="button" id="lookup-open" class="icon-button" aria-label="Buscar en el libro y diccionario" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
+        </button>
         <button type="button" id="quiet" class="icon-button" aria-pressed="false" aria-label="Ocultar controles. Toca el centro para volver">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
         </button>
@@ -125,7 +128,33 @@
       <img alt="" />
     </dialog>
 
-    <button id="mark-selection" class="primary" hidden>Subrayar y anotar</button>
+    <div id="selection-actions" hidden>
+      <button id="define-selection" hidden>Definir</button>
+      <button id="mark-selection" class="primary">Subrayar y anotar</button>
+    </div>
+
+    <dialog id="lookup" aria-label="Buscar y definir">
+      <div class="reading-settings">
+        <header class="settings-head">
+          <div class="segmented">
+            <button id="lookup-book">En el libro</button>
+            <button id="lookup-dictionary">Diccionario</button>
+          </div>
+          <button class="wide" id="lookup-close">Listo</button>
+        </header>
+        <form id="lookup-form" class="row">
+          <input type="search" id="lookup-query" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
+          <button class="primary" id="lookup-submit">Buscar</button>
+        </form>
+        <div id="lookup-status" role="status"></div>
+        <div id="lookup-results" role="region" aria-label="Resultados" tabindex="0"></div>
+        <div id="lookup-nav" class="row" hidden>
+          <button id="lookup-prev">Anteriores</button>
+          <button id="lookup-next">Siguientes</button>
+        </div>
+        <small id="lookup-source">Selección de <a id="lookup-entry" href="https://es.wiktionary.org/" target="_blank" rel="noopener noreferrer">Wikcionario</a> vía Kaikki · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></small>
+      </div>
+    </dialog>
     <dialog id="annotation" aria-labelledby="annotation-title">
       <form method="dialog" class="sheet">
         <h2 id="annotation-title">Subrayar</h2>
