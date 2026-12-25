@@ -2,6 +2,7 @@
 // emphasis or word-by-word Quick Read, and come back where you left off.
 import { cleanHtml, fromFile, fromText, fromWebPage } from "./sources.js";
 import { capture, restore, leafBlocks, quickSession, chapterWeights } from "./position.js";
+import { layoutPages } from "./pages.js";
 import * as library from "./library.js";
 
 const core = globalThis.MdReaderCore;
@@ -23,6 +24,7 @@ const status = $("#status");
 
 const normalize = (input) => ({
   ...core.normalizeSettings(input),
+  flow: input?.flow === "scroll" ? "scroll" : "pages",
   spacing: [1.4, 1.6, 1.85].includes(input?.spacing) ? input.spacing : 1.6
 });
 
@@ -58,6 +60,10 @@ const saveSettings = (patch) => {
 function applySettings() {
   const rootElement = document.documentElement;
   rootElement.dataset.theme = settings.theme;
+  readerScreen.classList.toggle("paged", settings.flow === "pages");
+  for (const button of document.querySelectorAll("[data-flow]")) {
+    button.setAttribute("aria-checked", String(button.dataset.flow === settings.flow));
+  }
   rootElement.style.setProperty("--reader-size", `${settings.readerFontSize}px`);
   rootElement.style.setProperty("--reader-width", `${settings.readerWidth}px`);
   rootElement.dataset.font = settings.readerFont;
@@ -97,6 +103,7 @@ document.addEventListener("click", (event) => {
   else if (target.dataset.setting === "smaller") saveSettings({ readerFontSize: settings.readerFontSize - 1 });
   else if (target.dataset.setting === "bigger") saveSettings({ readerFontSize: settings.readerFontSize + 1 });
   else if (target.dataset.choice) saveSettings({ [target.dataset.choice]: Number(target.value) });
+  else if (target.dataset.flow) saveSettings({ flow: target.dataset.flow });
   else if (target.dataset.font) saveSettings({ readerFont: target.dataset.font });
   else if (target.dataset.themeOption) saveSettings({ theme: target.dataset.themeOption });
 });
@@ -270,7 +277,7 @@ function bookmark() {
   if (current.quick) return current.quick.locate(current.quick.state.index) || current.item.position;
   // Preserve the exact word even if several words share a line or the last
   // screen is too short to align the chosen word with the top.
-  if (current.anchor && Math.abs(scrollY - current.anchorY) < 2) return current.anchor;
+  if (current.pages || (current.anchor && Math.abs(scrollY - current.anchorY) < 2)) return current.anchor;
   current.anchor = { chapter: current.chapter, ...capture(current.blocks, topEdge()) };
   current.anchorY = scrollY;
   return current.anchor;
@@ -278,10 +285,64 @@ function bookmark() {
 
 function returnTo(anchor) {
   CSS.highlights?.delete("resume");
-  restore(current.blocks, anchor, topEdge());
+  if (settings.flow === "pages") {
+    window.scrollTo(0, 0);
+    current.pages = layoutPages(content);
+    current.page = current.pages.restore(current.blocks, anchor);
+  } else {
+    current.pages = null;
+    content.style.removeProperty("--leaf-height");
+    const image = content.querySelectorAll("img")[anchor.image];
+    if (image) window.scrollBy(0, image.getBoundingClientRect().top - topEdge());
+    else restore(current.blocks, anchor, topEdge());
+  }
   current.anchor = anchor;
   current.anchorY = scrollY;
   updateProgress();
+}
+
+const illustration = $("#illustration");
+const zoom = illustration.querySelector("img");
+illustration.addEventListener("close", () => zoom.removeAttribute("src"));
+zoom.addEventListener("click", () => illustration.close());
+
+function releaseImages() {
+  if (illustration.open) illustration.close();
+  current.imageUrls?.forEach((url) => URL.revokeObjectURL(url));
+}
+
+function attachImages() {
+  const urls = new Map();
+  current.imageUrls = urls;
+  for (const img of content.querySelectorAll("img")) {
+    const index = Number(img.dataset.illustration);
+    const data = current.item.images?.[index];
+    if (!(data?.bytes instanceof Uint8Array)) {
+      img.remove();
+      continue;
+    }
+    if (!urls.has(index)) urls.set(index, URL.createObjectURL(new Blob([data.bytes], { type: data.type })));
+    img.addEventListener("load", () => {
+      if (!content.contains(img) || current.quick) return;
+      if (current.pages || Math.abs(scrollY - current.anchorY) < 2) returnTo(current.anchor);
+    });
+    img.addEventListener("error", () => img.replaceWith(img.alt));
+    img.src = urls.get(index);
+    img.tabIndex = 0;
+    img.setAttribute("role", "button");
+    img.setAttribute("aria-label", "Ampliar " + (img.alt || "imagen"));
+    const enlarge = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      zoom.src = img.src;
+      zoom.alt = img.alt;
+      illustration.showModal();
+    };
+    img.addEventListener("click", enlarge);
+    img.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") enlarge(event);
+    });
+  }
 }
 
 function renderChapter(index, position) {
@@ -289,7 +350,9 @@ function renderChapter(index, position) {
   const { item } = current;
   current.chapter = core.clamp(index, 0, item.chapters.length - 1);
   const chapter = item.chapters[current.chapter];
+  releaseImages();
   content.innerHTML = cleanHtml(chapter.html);
+  attachImages();
   if (bionicOn) bionic.applyTo(content);
   current.blocks = leafBlocks(content);
 
@@ -298,7 +361,7 @@ function renderChapter(index, position) {
   $("#prev-chapter").hidden = !many || current.chapter === 0;
   $("#next-chapter").hidden = !many || current.chapter === item.chapters.length - 1;
   $("#toc-open").hidden = !many;
-  $("#reader-meta").textContent = many ? chapter.title : item.author || host(item.source);
+  $("#reader-meta").textContent = many ? `${current.chapter + 1} / ${item.chapters.length} · ${chapter.title}` : item.author || host(item.source);
 
   $("#chapter-kicker").hidden = !many;
   $("#chapter-kicker").textContent = [item.kind === "epub" ? "Capítulo" : "Parte", current.chapter + 1, "de", item.chapters.length].join(" ");
@@ -308,7 +371,15 @@ function renderChapter(index, position) {
 function updateProgress() {
   if (!current) return;
   const scrollable = document.documentElement.scrollHeight - innerHeight;
-  const within = scrollable > 0 ? core.clamp(scrollY / scrollable, 0, 1) : 1;
+  const { pages, page, chapter, item } = current;
+  let within = scrollable > 0 ? core.clamp(scrollY / scrollable, 0, 1) : 1;
+  if (pages) {
+    within = pages.count === 1 ? 1 : page / (pages.count - 1);
+    $("#page-number").textContent = `${page + 1} / ${pages.count}`;
+    $("#page-number").setAttribute("aria-label", `Página ${page + 1} de ${pages.count} del capítulo`);
+    $("#prev-page").disabled = page === 0 && chapter === 0;
+    $("#next-page").disabled = page === pages.count - 1 && chapter === item.chapters.length - 1;
+  }
   const progress = current.weight(current.chapter, within);
   $("#progress-fill").style.width = `${(progress * 100).toFixed(1)}%`;
   $("#percent").textContent = `${Math.round(progress * 100)} %`;
@@ -331,7 +402,7 @@ function rememberSoon() {
 }
 
 addEventListener("scroll", () => {
-  if (!current || current.quick) return;
+  if (!current || current.quick || current.pages) return;
   if (Math.abs(scrollY - current.anchorY) >= 2) CSS.highlights?.delete("resume");
   updateProgress();
   rememberSoon();
@@ -341,7 +412,7 @@ addEventListener("scroll", () => {
 // pull the reader back to an old scroll position.
 addEventListener("resize", () => {
   if (!current || current.quick) return;
-  if (current.width !== innerWidth && current.anchor) returnTo(current.anchor);
+  if ((current.pages || current.width !== innerWidth) && current.anchor) returnTo(current.anchor);
   else updateProgress();
   current.width = innerWidth;
 });
@@ -365,8 +436,8 @@ function showReader(item) {
   const position = item.position || { chapter: 0, block: 0 };
   renderChapter(position.chapter || 0, position);
   document.fonts.ready.then(() => {
-    if (current?.item === item && !current.quick && current.anchor === position && Math.abs(current.anchorY - scrollY) < 2) {
-      returnTo(position);
+    if (current?.item === item && !current.quick && current.anchor && Math.abs(current.anchorY - scrollY) < 2) {
+      returnTo(current.anchor);
     }
   });
   content.focus({ preventScroll: true });
@@ -378,6 +449,7 @@ function showHome() {
   savePosition();
   CSS.highlights?.delete("resume");
   readerScreen.classList.remove("quiet");
+  if (current) releaseImages();
   current = null;
   readerScreen.hidden = true;
   home.hidden = false;
@@ -444,7 +516,25 @@ readerScreen.addEventListener("focusin", (event) => {
   if (readerScreen.classList.contains("quiet") && event.target.closest("button")) toggleControls();
 });
 
+function openPage(index) {
+  CSS.highlights?.delete("resume");
+  current.page = current.pages.show(index);
+  current.anchor = { chapter: current.chapter, ...current.pages.capture(current.blocks, index) };
+  updateProgress();
+  rememberSoon();
+}
+
 function turnPage(direction) {
+  if (current.pages) {
+    const page = current.page + direction;
+    if (page >= 0 && page < current.pages.count) openPage(page);
+    else if (current.item.chapters[current.chapter + direction]) {
+      renderChapter(current.chapter + direction);
+      if (direction < 0) openPage(current.pages.count - 1);
+      savePosition();
+    }
+    return;
+  }
   const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
   const next = current.chapter + direction;
   if ((direction > 0 && atEnd) || (direction < 0 && scrollY <= 1)) {
@@ -460,15 +550,51 @@ function turnPage(direction) {
   bookmark();
 }
 
-content.addEventListener("click", (event) => {
-  if (event.target.closest("a, pre, table, summary") || !getSelection()?.isCollapsed || event.detail > 1) return;
-  const x = (event.clientX - content.getBoundingClientRect().left) / content.clientWidth;
+$("#prev-page").addEventListener("click", () => turnPage(-1));
+$("#next-page").addEventListener("click", () => turnPage(1));
+const windowEl = $(".page-window");
+new ResizeObserver(() => {
+  if (current?.pages && !current.quick && current.anchor) returnTo(current.anchor);
+}).observe(windowEl);
+
+// Links and illustrations in other columns may receive keyboard focus.
+// Reveal the matching page without moving the document.
+content.addEventListener("focusin", (event) => {
+  if (!current?.pages || event.target === content) return;
+  const rect = event.target.getClientRects()[0];
+  if (!rect) return;
+  const index = current.pages.column(rect);
+  if (index >= 0 && index < current.pages.count && index !== current.page) openPage(index);
+});
+
+let startTouch;
+windowEl.addEventListener("touchstart", (event) => {
+  startTouch = current.pages && event.touches.length === 1 ? event.touches[0] : null;
+}, { passive: true });
+windowEl.addEventListener("touchend", (event) => {
+  if (!startTouch || !getSelection()?.isCollapsed || window.visualViewport?.scale > 1) return;
+  const end = event.changedTouches[0];
+  const dx = end.clientX - startTouch.clientX;
+  const dy = end.clientY - startTouch.clientY;
+  startTouch = null;
+  if (Math.abs(dx) < 44 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  event.preventDefault();
+  turnPage(dx < 0 ? 1 : -1);
+}, { passive: false });
+
+windowEl.addEventListener("click", (event) => {
+  if (event.target.closest("a, pre, table, summary, img") || !getSelection()?.isCollapsed || event.detail > 1) return;
+  const x = (event.clientX - windowEl.getBoundingClientRect().left) / windowEl.clientWidth;
   if (x < 0.22 || x > 0.78) turnPage(x < 0.22 ? -1 : 1);
   else toggleControls();
 });
 
 addEventListener("keydown", (event) => {
   if (!current || current.quick || $("dialog[open]") || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (current.pages && (event.key === "PageDown" || event.key === "PageUp")) {
+    event.preventDefault();
+    turnPage(event.key === "PageDown" ? 1 : -1);
+  }
   if (event.key === "Escape" && readerScreen.classList.contains("quiet")) toggleControls();
   if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
     event.preventDefault();

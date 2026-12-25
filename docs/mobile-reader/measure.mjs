@@ -14,6 +14,8 @@ try {
   const device = duo ? { isMobile: true, hasTouch: true, viewport: { width: 382, height: 580 } } : devices["iPhone 15"];
   const page = await browser.newPage({ ...device, serviceWorkers: "block", deviceScaleFactor: 1 });
   const shot = (name) => page.screenshot({ path: `tmp/${duo ? "duo/" : ""}${label}-${name}.png` });
+  // The historical comparison measures the continuous view.
+  await page.addInitScript(() => localStorage.setItem("md-reader-settings", JSON.stringify({ flow: "scroll" })));
   await page.goto(url);
   await page.locator("#file-input").setInputFiles(fixture);
   await page.waitForSelector("#content p");

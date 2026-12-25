@@ -10,13 +10,16 @@ const SAFE_LINK = /^(?:https?:|mailto:)/iu;
 const core = () => globalThis.MdReaderCore;
 const words = (text) => core().tokenize(text).length;
 
-/** Sanitized, image-free reading markup. Unsafe links become plain text. */
+/** Only local illustration references survive. URLs are attached separately by the reader. */
 export function cleanHtml(html) {
   const fragment = globalThis.DOMPurify.sanitize(html, {
     RETURN_DOM_FRAGMENT: true,
-    FORBID_TAGS: ["img", "picture", "svg", "image", "video", "audio", "iframe", "object", "embed", "style", "form", "input", "button", "select", "textarea", "nav"],
-    FORBID_ATTR: ["style", "class", "id", "width", "height", "align"]
+    FORBID_TAGS: ["picture", "svg", "image", "video", "audio", "iframe", "object", "embed", "style", "form", "input", "button", "select", "textarea", "nav"],
+    FORBID_ATTR: ["src", "srcset", "sizes", "style", "class", "id", "width", "height", "align"]
   });
+  for (const img of fragment.querySelectorAll("img")) {
+    if (!/^\d+$/u.test(img.dataset.illustration || "")) img.remove();
+  }
   fragment.querySelectorAll("a").forEach((link) => {
     const href = link.getAttribute("href") || "";
     if (SAFE_LINK.test(href)) {
@@ -106,7 +109,7 @@ export function chapterize(html, fallbackTitle = "Parte") {
     if (!current.length) return;
     const box = document.createElement("div");
     box.append(...current);
-    if (box.textContent.trim()) {
+    if (box.textContent.trim() || box.querySelector("img")) {
       const heading = box.querySelector(HEADINGS)?.textContent.replace(/\s+/gu, " ").trim();
       chapters.push({ title: heading || `${fallbackTitle} ${chapters.length + 1}`, html: box.innerHTML });
     }
@@ -181,7 +184,7 @@ const parseChapter = (text) => {
   if (doc.getElementsByTagName("parsererror").length || !doc.body) {
     doc = new DOMParser().parseFromString(text, "text/html");
   }
-  return doc.body ? doc.body.innerHTML : "";
+  return doc.body;
 };
 
 export async function fromEpub(buffer, fileName = "Libro") {
@@ -198,23 +201,92 @@ export async function fromEpub(buffer, fileName = "Libro") {
     byLocalName(opf, "item").map((item) => [item.getAttribute("id"), { href: item.getAttribute("href") || "", type: item.getAttribute("media-type") || "" }])
   );
 
+  // Keep encoded bytes once per path. WebKit private browsing may refuse
+  // to write Blobs to IndexedDB. Slice to avoid retaining the whole ZIP.
+  // Never resolve a book's references against the network or run its SVG.
+  const images = [];
+  const paths = new Map();
+  const illustration = async (path, alt) => {
+    if (!paths.has(path)) {
+      paths.set(path, null);
+      try {
+        const bytes = await zip.read(path, "image");
+        const type = rasterType(bytes);
+        if (type) paths.set(path, images.push({ bytes: bytes.slice(), type }) - 1);
+      } catch {
+        // A missing, unsupported or oversized illustration must not cost the book.
+      }
+    }
+    const index = paths.get(path);
+    if (index == null) return null;
+    const img = document.createElement("img");
+    img.dataset.illustration = String(index);
+    img.alt = alt ?? "Ilustración";
+    return img;
+  };
   const chapters = [];
   for (const ref of byLocalName(opf, "itemref")) {
     const item = manifest.get(ref.getAttribute("idref"));
     if (!item || !/html|xml/iu.test(item.type)) continue;
-    const text = await zip.readText(resolvePath(base, item.href));
+    const path = resolvePath(base, item.href);
+    const text = await zip.readText(path);
     if (!text) continue;
-    const html = cleanHtml(parseChapter(text));
+    const body = parseChapter(text);
+    if (!body) continue;
+    const dir = path.slice(0, path.lastIndexOf("/") + 1);
+    for (const el of body.querySelectorAll("img, image")) {
+      const href = el.getAttribute("src") || el.getAttribute("href") || el.getAttribute("xlink:href");
+      const target = el.closest("svg") || el;
+      let img;
+      if (href && !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/iu.test(href.trim())) {
+        try {
+          img = await illustration(resolvePath(dir, href), el.getAttribute("alt") ?? target.querySelector("title")?.textContent);
+        } catch { /* malformed URI */ }
+      }
+      if (img) target.replaceWith(img);
+      else target.remove();
+    }
+    const html = cleanHtml(body.innerHTML);
     const holder = document.createElement("div");
     holder.innerHTML = html;
-    if (!holder.textContent.trim()) continue;
+    if (!holder.textContent.trim() && !holder.querySelector("img")) continue;
     const heading = holder.querySelector("h1, h2, h3, h4")?.textContent.replace(/\s+/gu, " ").trim();
     // Very long spine items (some EPUBs put the whole book in one file) are split.
     const parts = words(holder.textContent) > CHAPTER_WORDS * 2 ? chapterize(html, heading || "Parte") : [{ title: heading, html }];
-    for (const part of parts) chapters.push({ title: part.title || `Capítulo ${chapters.length + 1}`, html: part.html });
+    for (const part of parts) {
+      const box = parts.length === 1 ? holder : document.createElement("div");
+      if (box !== holder) box.innerHTML = part.html;
+      const imageOnly = !box.textContent.trim();
+      const label = imageOnly ? box.querySelector("img")?.alt || "Ilustración" : `Capítulo ${chapters.length + 1}`;
+      chapters.push({ title: part.title || label, html: part.html, imageOnly });
+    }
   }
   if (!chapters.length) throw new Error("Este EPUB no tiene texto que se pueda leer (¿tiene DRM?).");
-  return { kind: "epub", title, author, source: fileName, chapters };
+  // EPUB 2 and 3 allow a cover outside the spine.
+  const coverId = byLocalName(opf, "meta").find((el) => el.getAttribute("name") === "cover")?.getAttribute("content");
+  const cover = manifest.get(coverId)?.href || byLocalName(opf, "item").find((el) =>
+    el.getAttribute("properties")?.split(/\s+/u).includes("cover-image"))?.getAttribute("href");
+  if (cover) {
+    try {
+      const path = resolvePath(base, cover);
+      if (!paths.has(path)) {
+        const img = await illustration(path, "Portada");
+        if (img) chapters.unshift({ title: "Portada", html: img.outerHTML, imageOnly: true });
+      }
+    } catch { /* optional cover */ }
+  }
+  return { kind: "epub", title, author, source: fileName, chapters, images };
+}
+
+function rasterType(bytes) {
+  if (!bytes) return null;
+  const signature = String.fromCharCode(...bytes.subarray(0, 12));
+  if (signature.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
+  if (signature.startsWith("\xff\xd8\xff")) return "image/jpeg";
+  if (/^GIF8[79]a/u.test(signature)) return "image/gif";
+  if (signature.startsWith("RIFF") && signature.endsWith("WEBP")) return "image/webp";
+  if (signature.slice(4, 12) === "ftypavif") return "image/avif";
+  return null;
 }
 
 // ---------- PDF ----------

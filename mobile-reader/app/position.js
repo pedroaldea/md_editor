@@ -6,7 +6,7 @@ const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, dd, dt, figcaptio
 export const leafBlocks = (container) =>
   Array.from(container.querySelectorAll(BLOCK)).filter((element) => !element.querySelector(BLOCK));
 
-function wordRects(block) {
+export function wordRects(block) {
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   const nodes = [];
   let offset = 0;
