@@ -2,7 +2,9 @@ import { wordRects } from "./position.js";
 
 // CSS handles line breaking, including paragraphs that span many columns.
 // Use the actual fractional column pitch, even after a viewport resize.
-export function layoutPages(content) {
+export function layoutPages(content, spread) {
+  const step = spread ? 2 : 1;
+  content.parentElement.classList.toggle("spread", spread);
   const height = content.parentElement.clientHeight;
   content.style.setProperty("--leaf-height", Math.max(1, height - 2) + "px");
   const width = content.getBoundingClientRect().width;
@@ -12,7 +14,10 @@ export function layoutPages(content) {
   const images = Array.from(content.querySelectorAll("img"));
   const column = (rect) => Math.floor((rect.left - content.getBoundingClientRect().left + gap / 2) / pitch);
 
+  // A turn advances a whole spread. Keep the underlying word on either leaf.
+  const first = (index) => index - index % step;
   function show(index) {
+    index = first(index);
     content.style.setProperty("--offset", -index * pitch + "px");
     return index;
   }
@@ -61,5 +66,5 @@ export function layoutPages(content) {
     return { block: blocks.length, word: 0, image };
   }
 
-  return { count, restore, show, capture, column };
+  return { count, step, first, restore, show, capture, column };
 }

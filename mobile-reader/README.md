@@ -14,6 +14,24 @@ Web instalable para leer artículos, libros y textos en el iPhone con lectura bi
 
 Toca **Tema** en la biblioteca o en la barra superior del libro. Prueba **Claro**, **Sepia**, **Tenue** y **Oscuro** sobre la página actual. **Auto** sigue el aspecto del sistema. El cambio se guarda al elegirlo y se aplica también a la lectura rápida. Pulsa **Listo** para cerrar. En **Aa** tienes los mismos temas junto con la letra y la distribución de la página.
 
+## Libro abierto y ritmo
+
+En **Aa → Páginas**, la doble página se activa por defecto cuando caben dos hojas (640 px útiles de ancho y 440 px de alto como mínimo). Cada gesto o pulsación avanza el par. Los capítulos empiezan en una hoja nueva. Desactiva **Doble página en pantalla ancha** para leer de una en una. La vista continua sigue disponible. El lector conserva la palabra de referencia al cambiar de tamaño, incluida la palabra elegida en lectura rápida. Si lees sin marcar nada, la referencia es el comienzo de la vista, no se detecta dónde miras.
+
+Debajo del título aparece el tiempo aproximado hasta el fin del capítulo. Empieza en 220 palabras por minuto y aprende del paso de página hacia delante. Descarta los saltos rápidos y las pausas largas. Solo guarda el promedio y el número de muestras en el dispositivo. En vista continua usa el avance de la barra y el ritmo ya aprendido. La velocidad de lectura rápida se ajusta por separado.
+
+## Subrayados y recuperación
+
+Selecciona texto, pulsa **Subrayar y anotar**, elige un color y añade una nota si quieres. El icono de marcador del libro permite volver a una cita. Los navegadores compatibles con CSS Custom Highlight muestran los colores sobre el texto. Las citas se asocian al libro, capítulo y fragmento. El acceso directo puede fallar si cambias la edición, el nombre del archivo o el contenido.
+
+Las notas y citas se guardan en IndexedDB, separadas de los 60 elementos de Recientes. Quitar un libro conserva sus notas. El navegador, la app instalada u otro dispositivo pueden tener almacenes distintos. Borrar los datos del sitio o perder el teléfono puede borrar el cuaderno local. No se envía al servidor ni se sincroniza automáticamente.
+
+1. En **Mis subrayados → Copias y exportación**, pulsa **Guardar copia JSON**. Conserva el archivo en un lugar privado fuera del dispositivo, por ejemplo iCloud Drive. Si aparecen varias partes, guarda cada una. Repite la copia después de añadir notas.
+2. En otro dispositivo, usa **Restaurar copia** con cada JSON. Las copias se combinan sin sustituir ni duplicar entradas con el mismo identificador. Se admiten hasta 16 MiB por parte.
+3. **Exportar Markdown** produce un documento legible y editable en MD Editor. Para restaurar las marcas en la app utiliza el JSON.
+
+Los archivos de exportación están sin cifrar. Incluyen el texto seleccionado, las notas y datos identificativos de la lectura, que pueden incluir el nombre del archivo o la URL de origen. Guarda los libros originales aparte. La copia del cuaderno no incluye libros, imágenes, ajustes ni posición de lectura.
+
 ## Instalar en el iPhone
 
 1. Abre https://md-reader.pedro-aldea.workers.dev en Chrome (o Safari).

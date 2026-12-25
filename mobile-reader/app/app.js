@@ -3,6 +3,8 @@
 import { cleanHtml, fromFile, fromText, fromWebPage } from "./sources.js";
 import { capture, restore, leafBlocks, quickSession, chapterWeights } from "./position.js";
 import { layoutPages } from "./pages.js";
+import { chapterClock, recordTurn, resetClock } from "./pace.js";
+import { setupNotebook } from "./notebook.js";
 import * as library from "./library.js";
 
 const core = globalThis.MdReaderCore;
@@ -24,6 +26,7 @@ const status = $("#status");
 
 const normalize = (input) => ({
   ...core.normalizeSettings(input),
+  spread: input?.spread !== false,
   flow: input?.flow === "scroll" ? "scroll" : "pages",
   spacing: [1.4, 1.6, 1.85].includes(input?.spacing) ? input.spacing : 1.6
 });
@@ -63,6 +66,8 @@ function applySettings() {
   const rootElement = document.documentElement;
   rootElement.dataset.theme = settings.theme;
   readerScreen.classList.toggle("paged", settings.flow === "pages");
+  $("#spread").checked = settings.spread;
+  $("#spread-row").hidden = settings.flow !== "pages";
   for (const button of document.querySelectorAll("[data-flow]")) {
     button.setAttribute("aria-checked", String(button.dataset.flow === settings.flow));
   }
@@ -132,6 +137,7 @@ $("#settings").addEventListener("keydown", (event) => {
   next.focus();
 });
 
+$("#spread").addEventListener("change", (event) => saveSettings({ spread: event.target.checked }));
 $("#fixation").addEventListener("input", (event) => saveSettings({ bionicFixation: Number(event.target.value) }));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applySettings);
 
@@ -283,6 +289,24 @@ async function renderRecent() {
 let current = null;
 let saveTimer = 0;
 
+const paintClips = setupNotebook(() => current, (chapter, find) => {
+  const previous = bookmark();
+  if (chapter !== current.chapter) renderChapter(chapter);
+  const target = find();
+  const index = target ? current.blocks.findIndex(block => block.contains(target.startContainer)) : -1;
+  if (index < 0) {
+    if (previous.chapter !== current.chapter) renderChapter(previous.chapter, previous);
+    alert("No se encuentra la cita en esta edición. Sigue guardada en el cuaderno.");
+    return;
+  }
+  const prefix = document.createRange();
+  prefix.selectNodeContents(current.blocks[index]);
+  prefix.setEnd(target.startContainer, target.startOffset);
+  const word = core.tokenize(prefix.toString()).length;
+  returnTo({ chapter, block: index, word, start: false });
+  savePosition();
+});
+
 const bar = $(".reader-bar");
 const dock = $(".reader-dock");
 const topEdge = () => Math.max(0, bar.getBoundingClientRect().bottom);
@@ -301,15 +325,21 @@ function returnTo(anchor) {
   CSS.highlights?.delete("resume");
   if (settings.flow === "pages") {
     window.scrollTo(0, 0);
-    current.pages = layoutPages(content);
+    // Base this on usable space, including safe areas, rather than a device name.
+    const spread = settings.spread && readerScreen.clientWidth >= 640 && readerScreen.clientHeight >= 440;
+    readerScreen.classList.toggle("book", spread);
+    current.pages = layoutPages(content, spread);
     current.page = current.pages.restore(current.blocks, anchor);
   } else {
     current.pages = null;
+    readerScreen.classList.remove("book");
+    content.parentElement.classList.remove("spread");
     content.style.removeProperty("--leaf-height");
     const image = content.querySelectorAll("img")[anchor.image];
     if (image) window.scrollBy(0, image.getBoundingClientRect().top - topEdge());
     else restore(current.blocks, anchor, topEdge());
   }
+  resetClock();
   current.anchor = anchor;
   current.anchorY = scrollY;
   updateProgress();
@@ -369,13 +399,15 @@ function renderChapter(index, position) {
   attachImages();
   if (bionicOn) bionic.applyTo(content);
   current.blocks = leafBlocks(content);
+  current.clock = chapterClock(current.blocks);
+  paintClips().catch(() => {});
 
   const many = item.chapters.length > 1;
   $("#chapter-label").textContent = many ? `${current.chapter + 1} / ${item.chapters.length}` : "";
   $("#prev-chapter").hidden = !many || current.chapter === 0;
   $("#next-chapter").hidden = !many || current.chapter === item.chapters.length - 1;
   $("#toc-open").hidden = !many;
-  $("#reader-meta").textContent = many ? `${current.chapter + 1} / ${item.chapters.length} · ${chapter.title}` : item.author || host(item.source);
+  current.subtitle = many ? `${current.chapter + 1} / ${item.chapters.length} · ${chapter.title}` : item.author || host(item.source);
 
   $("#chapter-kicker").hidden = !many;
   $("#chapter-kicker").textContent = [item.kind === "epub" ? "Capítulo" : "Parte", current.chapter + 1, "de", item.chapters.length].join(" ");
@@ -388,11 +420,20 @@ function updateProgress() {
   const { pages, page, chapter, item } = current;
   let within = scrollable > 0 ? core.clamp(scrollY / scrollable, 0, 1) : 1;
   if (pages) {
-    within = pages.count === 1 ? 1 : page / (pages.count - 1);
-    $("#page-number").textContent = `${page + 1} / ${pages.count}`;
-    $("#page-number").setAttribute("aria-label", `Página ${page + 1} de ${pages.count} del capítulo`);
+    const last = pages.first(pages.count - 1);
+    const end = Math.min(page + pages.step, pages.count);
+    const label = end === page + 1 ? String(end) : `${page + 1}–${end}`;
+    within = last === 0 ? 1 : page / last;
+    $("#page-number").textContent = `${label} / ${pages.count}`;
+    $("#page-number").setAttribute("aria-label", `Página ${label} de ${pages.count} del capítulo`);
     $("#prev-page").disabled = page === 0 && chapter === 0;
-    $("#next-page").disabled = page === pages.count - 1 && chapter === item.chapters.length - 1;
+    $("#next-page").disabled = page === last && chapter === item.chapters.length - 1;
+  }
+  const time = current.clock.label(pages ? current.anchor : null, within);
+  const summary = [time, current.subtitle].filter(Boolean).join(" · ");
+  if ($("#reader-meta").textContent !== summary) {
+    $("#reader-meta").textContent = summary;
+    $("#reader-meta").title = time ? `Tiempo estimado hasta el fin del capítulo, ${time}` : "";
   }
   const progress = current.weight(current.chapter, within);
   $("#progress-fill").style.width = `${(progress * 100).toFixed(1)}%`;
@@ -435,7 +476,11 @@ function suspend() {
   current?.quick?.pause();
   savePosition();
 }
-document.addEventListener("visibilitychange", () => document.hidden && suspend());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) suspend();
+  resetClock();
+});
+new MutationObserver(resetClock).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
 addEventListener("pagehide", suspend);
 
 function showReader(item) {
@@ -465,6 +510,7 @@ function showHome() {
   readerScreen.classList.remove("quiet");
   if (current) releaseImages();
   current = null;
+  paintClips();
   readerScreen.hidden = true;
   home.hidden = false;
   document.title = "Md Reader";
@@ -530,18 +576,21 @@ readerScreen.addEventListener("focusin", (event) => {
   if (readerScreen.classList.contains("quiet") && event.target.closest("button")) toggleControls();
 });
 
-function openPage(index) {
+function openPage(index, learn = false) {
   CSS.highlights?.delete("resume");
   current.page = current.pages.show(index);
-  current.anchor = { chapter: current.chapter, ...current.pages.capture(current.blocks, index) };
+  const next = { chapter: current.chapter, ...current.pages.capture(current.blocks, current.page) };
+  if (learn) recordTurn(current.clock.at(next) - current.clock.at(current.anchor));
+  current.anchor = next;
+  resetClock();
   updateProgress();
   rememberSoon();
 }
 
 function turnPage(direction) {
   if (current.pages) {
-    const page = current.page + direction;
-    if (page >= 0 && page < current.pages.count) openPage(page);
+    const page = current.page + direction * current.pages.step;
+    if (page >= 0 && page < current.pages.count) openPage(page, direction > 0);
     else if (current.item.chapters[current.chapter + direction]) {
       renderChapter(current.chapter + direction);
       if (direction < 0) openPage(current.pages.count - 1);
@@ -578,7 +627,7 @@ content.addEventListener("focusin", (event) => {
   const rect = event.target.getClientRects()[0];
   if (!rect) return;
   const index = current.pages.column(rect);
-  if (index >= 0 && index < current.pages.count && index !== current.page) openPage(index);
+  if (index >= 0 && index < current.pages.count && current.pages.first(index) !== current.page) openPage(index);
 });
 
 let startTouch;

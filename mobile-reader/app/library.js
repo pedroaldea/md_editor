@@ -125,3 +125,32 @@ export async function askToPersist() {
     // Not available: nothing to do.
   }
 }
+
+// Clips are small independent records. No openedAt index entry, so removing
+// books or pruning the 60 recents never deletes the reader's notebook.
+// A compound key lets each chapter read its own range without a DB upgrade.
+const clipKeys = (...parts) => IDBKeyRange.bound(["clip", ...parts], ["clip", ...parts, []], false, true);
+const stored = clip => ({ id: ["clip", clip.book, clip.chapter, clip.id], clip });
+export async function clips(...parts) {
+  const rows = await run("readonly", store => store.getAll(clipKeys(...parts)));
+  return rows.map(row => row.clip);
+}
+export const addClip = clip => run("readwrite", store => store.add(stored(clip)));
+export const removeClip = clip => run("readwrite", store => store.delete(stored(clip).id));
+
+export async function mergeClips(entries) {
+  let added = 0;
+  await run("readwrite", store => {
+    const keys = store.getAllKeys(clipKeys());
+    keys.onsuccess = () => {
+      const known = new Set(keys.result.map(key => key[3]));
+      for (const clip of entries) {
+        if (known.has(clip.id)) continue;
+        store.add(stored(clip));
+        known.add(clip.id);
+        added++;
+      }
+    };
+  });
+  return added;
+}

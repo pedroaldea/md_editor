@@ -59,6 +59,7 @@
         </button>
       </div>
 
+      <button class="notebook-link" data-notebook aria-haspopup="dialog">Mis subrayados <span>Notas y copias ›</span></button>
       <p id="status" role="status" aria-live="polite"></p>
 
       <section class="recent">
@@ -77,6 +78,9 @@
           <span id="reader-title"></span>
           <span id="reader-meta"></span>
         </div>
+        <button class="icon-button" data-notebook aria-label="Subrayados de este libro" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
+        </button>
         <button type="button" id="toc-open" class="icon-button" aria-label="Capítulos">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" /></svg>
         </button>
@@ -121,6 +125,52 @@
       <img alt="" />
     </dialog>
 
+    <button id="mark-selection" class="primary" hidden>Subrayar y anotar</button>
+    <dialog id="annotation" aria-labelledby="annotation-title">
+      <form method="dialog" class="sheet">
+        <h2 id="annotation-title">Subrayar</h2>
+        <blockquote id="quote"></blockquote>
+        <div class="inks" role="radiogroup" aria-label="Color">
+          <label class="gold"><input name="ink" type="radio" value="gold" checked />Miel</label>
+          <label class="mint"><input name="ink" type="radio" value="mint" />Menta</label>
+          <label class="iris"><input name="ink" type="radio" value="iris" />Lila</label>
+        </div>
+        <label for="annotation-text">Nota opcional</label>
+        <textarea id="annotation-text" rows="3" maxlength="2000"></textarea>
+        <div id="annotation-status" role="status"></div>
+        <div class="row">
+          <button class="wide">Cancelar</button>
+          <button type="button" class="primary wide" id="annotation-save">Guardar</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="notebook" aria-labelledby="notebook-title">
+      <form method="dialog" class="settings-head">
+        <h2 id="notebook-title">Mis subrayados</h2>
+        <button class="wide">Listo</button>
+      </form>
+      <div class="sheet">
+        <p id="clips-empty">Selecciona texto en un libro y pulsa «Subrayar y anotar».</p>
+        <details id="copies">
+          <summary>Copias y exportación</summary>
+          <p id="clip-count"></p>
+          <p>Solo en este dispositivo. Guarda una copia JSON en Archivos o iCloud Drive para recuperar tus citas y notas. No incluye libros ni progreso. El archivo no está cifrado.</p>
+          <label id="part-label" hidden>Guarda todas las partes <select id="part"></select></label>
+          <button id="backup" class="primary" disabled>Guardar copia JSON</button>
+          <button id="restore-button">Restaurar copia</button>
+          <input type="file" id="restore" accept=".json,application/json" hidden />
+          <button id="markdown" disabled>Exportar Markdown</button>
+          <div role="status" id="notebook-status"></div>
+        </details>
+        <ul id="clips"></ul>
+        <div class="row" id="clip-pages" hidden>
+          <button id="older-prev">Anterior</button>
+          <span id="clip-page"></span>
+          <button id="older-next">Siguiente</button>
+        </div>
+      </div>
+    </dialog>
+
     <dialog id="settings" aria-labelledby="settings-title">
       <form method="dialog" class="reading-settings">
         <header class="settings-head">
@@ -136,6 +186,7 @@
               <button type="button" role="radio" data-flow="scroll">Continua</button>
             </span>
           </div>
+          <label class="setting" id="spread-row">Doble página en pantalla ancha<input type="checkbox" id="spread" /></label>
           <div class="setting">
             <span>Tamaño</span>
             <span class="stepper">
