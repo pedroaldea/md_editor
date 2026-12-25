@@ -749,3 +749,61 @@ dialog { overscroll-behavior: contain; }
 #illustration form { text-align: right; }
 #illustration button { font-size: 24px; }
 #illustration img { display: block; max-width: 100%; max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 96px); object-fit: contain; }
+
+#spread-row { min-height: 44px; cursor: pointer; }
+#spread { width: 22px; height: 22px; accent-color: var(--link); }
+.paged.book .page { max-width: calc(2 * var(--reader-width)); }
+.paged .spread {
+  --gutter: 40px;
+  background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat;
+}
+.paged .spread .content {
+  width: calc((100% - var(--gutter)) / 2);
+  column-gap: var(--gutter);
+}
+
+.notebook-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  width: 100%;
+  text-align: left;
+  min-height: 52px;
+  font-weight: 600;
+}
+.notebook-link span { font-size: 13px; color: var(--link); font-weight: 500; }
+#mark-selection {
+  position: fixed;
+  z-index: 8;
+  bottom: calc(60px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  box-shadow: 0 3px 14px #0003;
+}
+#notebook .settings-head { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+#clips, #clips-empty, #quote { margin: 0; padding: 0; }
+#clips { list-style: none; }
+#clips li, #quote { overflow-wrap: anywhere; }
+#clips li { padding-block: 16px; border-top: 1px solid var(--line); }
+#quote { max-height: 22dvh; overflow-y: auto; }
+#clips blockquote, #quote { padding-left: 12px; margin: 8px 0; border-left: 4px solid var(--ink, var(--line)); font: 17px/1.5 var(--serif); }
+#clips li p { white-space: pre-wrap; }
+#clips button, #copies button { margin: 4px 6px 4px 0; }
+#copies summary { color: var(--link); cursor: pointer; padding: 12px 0; }
+#copies p, #clips small, #clips-empty { color: var(--muted); font-size: 14px; line-height: 1.5; }
+#notebook-status, #annotation-status { font-size: 14px; color: var(--link); }
+.inks { display: flex; justify-content: space-between; gap: 6px; }
+.inks label { display: flex; align-items: center; gap: 3px; justify-content: center; flex: 1; min-height: 44px; cursor: pointer; color: #242323; background: var(--ink); font-size: 14px; border-radius: 12px; }
+.gold { --ink: #ffe294; }
+.mint { --ink: #a6e8cd; }
+.iris { --ink: #dac9fb; }
+::highlight(gold) { background: #ffe294; color: #242323; }
+::highlight(mint) { background: #a6e8cd; color: #242323; }
+::highlight(iris) { background: #dac9fb; color: #242323; }
+@media (max-width: 360px) {
+  .reader-bar .theme-button { font-size: 0; gap: 0; }
+}
+#clip-pages { justify-content: space-between; font-size: 14px; }
+#clip-pages button { padding: 0 8px; }
