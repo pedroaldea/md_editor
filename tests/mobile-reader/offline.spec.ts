@@ -60,6 +60,8 @@ test("offline handoff across pages, rotation, Quick Read and a cold reopen of an
   }
   if (browserName === "chromium") await context.setOffline(true);
   await page.reload();
+  await expect(page.locator("#content")).toHaveText("El faro de la isla");
+  await page.click("#back");
   await expect(page.locator(".recent-item")).toContainText("El faro de la isla");
   const book = unevenBook(info.outputPath("book"));
   await page.locator("#file-input").setInputFiles(book);
@@ -107,6 +109,10 @@ test("offline handoff across pages, rotation, Quick Read and a cold reopen of an
   await expect(play).toHaveText("Leer");
   const stopped = await word.textContent();
   const stoppedSentence = await page.locator("#mdr-quickread-host .context").textContent();
+  await page.reload();
+  await expect(word).toHaveText(stopped!);
+  await expect(play).toHaveText("Leer");
+  await expect(page.locator("#mdr-quickread-host .context")).toHaveText(stoppedSentence!);
   await close.click();
   await page.click("#back");
   await expect(page.locator(".recent-item").first()).toContainText("El viaje");

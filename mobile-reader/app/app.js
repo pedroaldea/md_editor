@@ -289,7 +289,7 @@ async function renderRecent() {
 let current = null;
 let saveTimer = 0;
 
-const paintClips = setupNotebook(() => current, (chapter, find) => {
+const notes = setupNotebook(() => current, (chapter, find) => {
   const previous = bookmark();
   if (chapter !== current.chapter) renderChapter(chapter);
   const target = find();
@@ -400,7 +400,7 @@ function renderChapter(index, position) {
   if (bionicOn) bionic.applyTo(content);
   current.blocks = leafBlocks(content);
   current.clock = chapterClock(current.blocks);
-  paintClips().catch(() => {});
+  notes.paint().catch(() => {});
 
   const many = item.chapters.length > 1;
   $("#chapter-label").textContent = many ? `${current.chapter + 1} / ${item.chapters.length}` : "";
@@ -472,9 +472,28 @@ addEventListener("resize", () => {
   current.width = innerWidth;
 });
 
+// IndexedDB writes can be cancelled as the document unloads. Keep a small,
+// synchronous checkpoint in this tab only. Never copy a book or its images.
+const RELOAD_KEY = "md-reader-reload";
 function suspend() {
-  current?.quick?.pause();
+  if (!current) return;
+  current.quick?.pause();
   savePosition();
+  try {
+    sessionStorage.setItem(RELOAD_KEY, JSON.stringify({
+      id: current.item.id, position: current.item.position,
+      quick: Boolean(current.quick), quiet: readerScreen.classList.contains("quiet"),
+      draft: notes.pending()
+    }));
+  } catch { /* IndexedDB is still the durable fallback. */ }
+}
+
+function takeCheckpoint() {
+  try {
+    const value = sessionStorage.getItem(RELOAD_KEY);
+    sessionStorage.removeItem(RELOAD_KEY);
+    return JSON.parse(value);
+  } catch { return null; }
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) suspend();
@@ -483,7 +502,7 @@ document.addEventListener("visibilitychange", () => {
 new MutationObserver(resetClock).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
 addEventListener("pagehide", suspend);
 
-function showReader(item) {
+function showReader(item, resume = false) {
   current = { item, chapter: 0, blocks: [], weight: chapterWeights(item.chapters), width: innerWidth };
   $("#reader-title").textContent = item.title;
   document.title = `${item.title} · Md Reader`;
@@ -500,17 +519,19 @@ function showReader(item) {
     }
   });
   content.focus({ preventScroll: true });
-  history.pushState({ reading: item.id }, "");
+  if (!resume) history.pushState({ reading: item.id }, "");
+  history.scrollRestoration = "manual";
 }
 
 function showHome() {
+  takeCheckpoint();
   quickRead.close();
   savePosition();
   CSS.highlights?.delete("resume");
   readerScreen.classList.remove("quiet");
   if (current) releaseImages();
   current = null;
-  paintClips();
+  notes.paint();
   readerScreen.hidden = true;
   home.hidden = false;
   document.title = "Md Reader";
@@ -700,6 +721,7 @@ async function start() {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
   // Links shared from Chrome through the iOS Shortcut arrive as ?url=… (or ?text=…).
+  const checkpoint = takeCheckpoint();
   const params = new URLSearchParams(location.search);
   const shared = params.get("url") || params.get("text") || "";
   if (shared) {
@@ -707,6 +729,21 @@ async function start() {
     const match = shared.match(URL_IN_TEXT);
     if (match) readLink(match[0]);
     else busy("Preparando el texto…", () => openItem(fromText(shared)));
+  } else if (history.state?.reading) {
+    const id = history.state.reading;
+    const item = await library.get(id).catch(() => null);
+    if (history.state?.reading !== id || current) return;
+    if (!item) {
+      history.replaceState(null, "");
+      return;
+    }
+    const saved = checkpoint?.id === id && item.chapters[checkpoint.position?.chapter] ? checkpoint : null;
+    if (saved) item.position = saved.position;
+    showReader(item, true);
+    if (saved?.quiet) toggleControls();
+    if (saved?.quick) $("#quick-open").click();
+    if (saved) savePosition();
+    if (saved?.draft) await notes.resume(saved.draft).catch(() => {});
   }
 }
 

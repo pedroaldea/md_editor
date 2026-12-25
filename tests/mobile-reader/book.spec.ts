@@ -165,3 +165,51 @@ test("a thousand saved quotes stay separate from Recents and render in small bat
   await page.click("#home [data-notebook]");
   await expect(page.locator("#clips li")).toHaveCount(40);
 });
+
+test("immediate reload restores this tab, its pending note and the exact paused word without extra history entries", async ({page}) => {
+  await page.setViewportSize({width:382,height:580});
+  await read(page);
+  const length = await page.evaluate(() => history.length);
+  await page.evaluate(() => {
+    document.getElementById("next-page")!.click();
+    location.reload();
+  });
+  await expect(page.locator("#page-number")).toHaveText(/^2 \//);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator("#page-number")).toHaveText(/^2 \//);
+  const word = await quick(page);
+  await page.locator("#content p").evaluate((p, start) => {
+    const range = new Range();
+    const offset = p.textContent!.indexOf(start! + " ");
+    range.setStart(p.firstChild!, offset);
+    range.setEnd(p.firstChild!, offset + 18);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  }, word);
+  await page.click("#mark-selection");
+  await page.click(".inks .iris");
+  await page.fill("#annotation-text","Mi nota sin terminar");
+  await page.reload();
+  await expect(page.locator("#annotation-text")).toHaveValue("Mi nota sin terminar");
+  await expect(page.locator(".iris input")).toBeChecked();
+  await page.click("#annotation-save");
+  await expect(page.locator("#annotation")).toBeHidden();
+  await page.click("#quick-open");
+  await page.locator(".overlay .progress").evaluate((input: HTMLInputElement) => {
+    input.value = "437";
+    input.dispatchEvent(new Event("input"));
+  });
+  await page.reload();
+  await expect(page.locator(".overlay .word")).toHaveText("Viaje437");
+  await expect(page.locator("[data-action=play]")).toHaveText("Leer");
+  await page.click("[data-action=close]");
+  await expect.poll(() => page.evaluate(() => CSS.highlights.get("iris")?.size)).toBe(1);
+  expect(await page.evaluate(() => history.length)).toBe(length);
+  await page.click("#back");
+  await expect(page.locator(".recent-item")).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator(".recent-item")).toBeVisible();
+  await page.click("#home [data-notebook]");
+  await expect(page.locator("#clips li")).toHaveCount(1);
+  await expect(page.locator("#clips li")).toContainText("Mi nota sin terminar");
+});

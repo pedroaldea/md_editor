@@ -205,6 +205,11 @@ test("theme, size and font settings apply to the reading view and persist", asyn
   expect(before.size).toBe("21px");
   expect(before.font).toMatch(/apple-system|system-ui/u);
   await page.reload();
+  await expect(page.locator("#reader")).toBeVisible();
+  expect(await read()).toEqual(before);
+  await page.click("#back");
+  await expect(page.locator(".recent-item")).toBeVisible();
+  await page.reload();
   await page.locator(".recent-item").first().click();
   expect(await read()).toEqual(before);
 });
@@ -376,6 +381,9 @@ test("named themes follow the system, preview in place and carry over to Quick R
   await page.click("#quick-open");
   await expect(page.locator("#mdr-quickread-host .overlay")).toHaveAttribute("data-theme", "dark");
   await page.reload();
+  await expect(page.locator("#mdr-quickread-host .overlay")).toHaveAttribute("data-theme", "dark");
+  await page.click("[data-action=close]");
+  await page.click("#back");
   await expect(page.getByRole("button", { name: /Tema actual, Oscuro/ })).toBeVisible();
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(19, 19, 18)");
 
