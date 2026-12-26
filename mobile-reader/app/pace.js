@@ -1,3 +1,5 @@
+import { recordReading } from "./stats.js";
+
 // A single local average, independent of Quick Read WPM and the books read.
 const KEY = "md-reader-pace";
 const defaults = { rate: 220, samples: 0 };
@@ -20,6 +22,7 @@ export function recordTurn(words) {
   const seconds = (performance.now() - since) / 1000;
   const rate = words * 60 / seconds;
   if (words < 15 || seconds < 5 || seconds > 240 || rate < 60 || rate > 650) return;
+  recordReading(words, seconds);
   const weight = 1 / Math.min(8, pace.samples + 2);
   pace = { rate: pace.rate + weight * (rate - pace.rate), samples: pace.samples + 1 };
   try { localStorage.setItem(KEY, JSON.stringify(pace)); } catch { /* Session only. */ }
@@ -34,7 +37,7 @@ export function chapterClock(blocks) {
   const total = sums.at(-1);
   const at = (pos) => (sums[pos.block] ?? total) + (pos.word || 0);
   return {
-    at,
+    at, total,
     label(position, fraction) {
       if (!total) return "";
       const left = position ? total - at(position) : total * (1 - fraction);

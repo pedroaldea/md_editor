@@ -250,7 +250,7 @@
     return elapsed;
   };
 
-  const open = ({ text, tokens = core.tokenize(text), nextTokens, title, settings, onSettingsChange, onClose, startIndex = 0, autoStart = false }) => {
+  const open = ({ text, tokens = core.tokenize(text), nextTokens, title, settings, onSettingsChange, onClose, onWord, startIndex = 0, autoStart = false }) => {
     close();
     let elapsed = timeline(tokens, settings.wpm);
     const host = document.createElement("div");
@@ -373,7 +373,9 @@
 
     const tick = () => {
       if (!state.playing) return;
+      const started = onWord && performance.now();
       state.timer = setTimeout(() => {
+        onWord?.(performance.now() - started);
         if (state.index >= tokens.length - 1 && !extend()) {
           stop();
           render();

@@ -18,6 +18,7 @@
     <link rel="icon" href="icons/icon-192.png" />
     <link rel="preload" href="vendor/literata.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="shelf.css" />
     <title>Md Reader</title>
     <script src="vendor/purify.min.js" defer></script>
     <script src="vendor/marked.umd.js" defer></script>
@@ -38,6 +39,7 @@
         <button type="button" class="icon-button" data-open-settings aria-label="Ajustes de lectura">Aa</button>
       </header>
 
+      <ul id="continue-list" aria-label="Última lectura" hidden></ul>
       <form id="link-form" class="card">
         <label for="link-input">Leer un artículo</label>
         <div class="row">
@@ -50,26 +52,35 @@
       <div class="actions">
         <label class="big-button">
           <input id="file-input" type="file" accept=".epub,.pdf,.md,.markdown,.txt,.html,.htm,application/epub+zip,application/pdf,text/plain,text/markdown,text/html" />
-          <span class="big-title">Abrir libro o archivo</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5q4-2 9 1 5-3 9-1v14q-4-2-9 1-5-3-9-1ZM12 6v14"/></svg>
+          <span class="big-title">Abrir libro<span class="big-hint-inline"> o archivo</span></span>
           <span class="big-hint">EPUB, PDF, Markdown o texto</span>
         </label>
         <button type="button" id="paste-text" class="big-button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6m-6 4h4"/></svg>
           <span class="big-title">Pegar texto</span>
           <span class="big-hint">Para lo que solo ves con sesión iniciada</span>
         </button>
+        <button id="link-open" class="big-button" aria-expanded="false" aria-controls="link-form" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14l4-4m-3-3 2-2a4.25 4.25 0 1 1 6 6l-3 3m-3 3-2 2a4.25 4.25 0 0 1-6-6l3-3"/></svg>
+          <span class="big-title">Enlace</span>
+        </button>
       </div>
-
-      <button class="notebook-link" data-notebook aria-haspopup="dialog">Mis subrayados <span>Notas y copias ›</span></button>
+      <div class="library-tools">
+        <button data-notebook aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>Mis subrayados</button>
+        <button id="stats-open" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19v-6m7 6V5m7 14V9"/></svg>Estadísticas</button>
+      </div>
       <p id="status" role="status" aria-live="polite"></p>
 
       <section class="recent">
-        <h2>Recientes</h2>
+        <h2>Biblioteca <span id="shelf-count"></span></h2>
         <ul id="recent-list"></ul>
         <p id="recent-empty" class="muted">Aquí aparecerá lo que leas, con el punto donde lo dejaste.</p>
       </section>
     </main>
 
     <section id="reader" class="screen" hidden>
+      <button id="reveal">Mostrar controles</button>
       <header class="reader-bar">
         <button type="button" id="back" class="icon-button" aria-label="Volver a Recientes">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
@@ -200,6 +211,35 @@
       </div>
     </dialog>
 
+    <dialog id="stats" aria-labelledby="stats-title">
+      <form method="dialog" class="reading-settings">
+        <header class="settings-head">
+          <h2 id="stats-title">Estadísticas</h2>
+          <button class="wide">Listo</button>
+        </header>
+        <div class="sheet">
+          <div class="setting">
+            <button type="button" class="icon-button" id="month-prev" aria-label="Mes anterior">‹</button>
+            <strong id="month-name" aria-live="polite"></strong>
+            <button type="button" class="icon-button" id="month-next" aria-label="Mes siguiente">›</button>
+          </div>
+          <section aria-label="Actividad diaria" class="activity">
+            <div>Tiempo de lectura</div>
+            <strong id="stats-time"></strong>
+            <div id="stats-chart" role="img"></div>
+            <div class="chart-days" aria-hidden="true"><span>1</span><span>15</span><span id="month-end"></span></div>
+          </section>
+          <dl id="stats-values">
+            <div><dt>Palabras</dt><dd id="stats-words"></dd></div>
+            <div><dt>Palabras/min</dt><dd id="stats-rate"></dd></div>
+            <div><dt>Días de lectura</dt><dd id="stats-days"></dd></div>
+          </dl>
+          <div id="stats-quick"></div>
+          <p>Estimaciones según el paso de páginas a ritmo de lectura y la reproducción en Quick Read. Se excluye la vista continua. Datos solo en este dispositivo.</p>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="settings" aria-labelledby="settings-title">
       <form method="dialog" class="reading-settings">
         <header class="settings-head">
@@ -208,6 +248,11 @@
         </header>
         <div class="sheet">
           <div id="theme-options" class="swatches" role="radiogroup" aria-label="Tema"></div>
+          <label id="bed-row" class="setting">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg>
+            <span>Modo cama<small id="bed-hint">Toca abajo para avanzar. Toca el centro o arriba para ver los controles.</small></span>
+            <input id="bed" type="checkbox" aria-label="Modo cama" aria-describedby="bed-hint" />
+          </label>
           <div class="setting">
             <span>Vista</span>
             <span class="segmented" role="radiogroup" aria-label="Vista de lectura">

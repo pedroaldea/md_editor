@@ -52,6 +52,7 @@ export async function save(item) {
   }
   const { images, ...book } = record;
   await run("readwrite", (store) => {
+    store.delete(["cover", item.id]);
     store.put({ ...book, hasArt: Boolean(images?.length) });
     if (images?.length) store.put({ id: artKey(item.id), images });
     else if (existing?.hasArt) store.delete(artKey(item.id));
@@ -83,6 +84,12 @@ export async function list() {
       const cursor = request.result;
       if (!cursor) return;
       const { chapters, ...rest } = cursor.value;
+      // Books imported before coverIndex may already have the cover as leaf one.
+      const first = chapters?.[0];
+      if (rest.coverIndex == null && rest.hasArt && first?.imageOnly) {
+        const match = first.html.match(/data-illustration="(\d+)"/u);
+        if (match) rest.coverIndex = Number(match[1]);
+      }
       items.push({ ...rest, chapterCount: chapters?.length || 0 });
       cursor.continue();
     };
@@ -104,6 +111,7 @@ export async function savePosition(id, position) {
 function removeBook(store, id) {
   store.delete(id);
   store.delete(artKey(id));
+  store.delete(["cover", id]);
 }
 
 export const remove = (id) => run("readwrite", (store) => removeBook(store, id));
@@ -153,4 +161,39 @@ export async function mergeClips(entries) {
     };
   });
   return added;
+}
+
+// Cache only a small thumbnail separately. Never clone all the art on every
+// home visit or attach thumbnail bytes to frequent position updates.
+export async function thumbnail(item) {
+  const key = ["cover", item.id];
+  const cached = await run("readonly", store => store.get(key));
+  if (cached) return cached.url;
+  const art = await run("readonly", store => store.get(artKey(item.id)));
+  const source = art?.images?.[item.coverIndex];
+  if (!source?.bytes) return null;
+  const image = new Image();
+  image.src = URL.createObjectURL(new Blob([source.bytes], { type: source.type }));
+  try {
+    await image.decode();
+    const scale = Math.min(1, 260 / image.naturalWidth, 390 / image.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const url = canvas.toDataURL("image/jpeg", 0.82);
+    canvas.width = 0;
+    await run("readwrite", store => {
+      const exists = store.getKey(item.id);
+      exists.onsuccess = () => {
+        if (exists.result) store.put({ id: key, url });
+      };
+    }).catch(() => {});
+    return url;
+  } finally {
+    URL.revokeObjectURL(image.src);
+  }
 }
