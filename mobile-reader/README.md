@@ -5,7 +5,7 @@ Web instalable para leer artículos, libros y textos en el iPhone con lectura bi
 ## Qué hace
 
 - **Artículos**: pega un enlace (o usa el Atajo desde Chrome) y lo abre limpio, sin anuncios ni menús. Un Cloudflare Worker descarga la página porque una web no puede leer otras webs directamente.
-- **Libros y archivos**: abre EPUB, PDF (con texto, no escaneados), Markdown, HTML y texto desde la app Archivos (iCloud, OneDrive…). Los libros con DRM (Kindle, Apple Books) no se pueden abrir.
+- **Libros y archivos**: abre EPUB, PDF (incluidos escaneos en vista original), Markdown, HTML y texto desde la app Archivos (iCloud, OneDrive…). Los libros con DRM (Kindle, Apple Books) no se pueden abrir.
 - **Texto pegado**: para lo que solo se ve con sesión iniciada.
 - **Lectura**: Bionic, lectura rápida desde la palabra visible o guardada, temas (Auto, Claro, Sepia, Tenue, Oscuro), tamaño y tipografía.
 - **Recientes**: guarda lo leído en el propio iPhone (IndexedDB) y vuelve al punto donde lo dejaste. Los archivos y el texto pegado en la app se procesan localmente. Los enlaces que pides descargar pasan por el Worker.
@@ -17,6 +17,30 @@ Web instalable para leer artículos, libros y textos en el iPhone con lectura bi
 En **Estadísticas** puedes cambiar de mes y consultar tiempo, palabras, ritmo medio y días activos. El gráfico muestra el tiempo diario relativo al día más activo de cada mes. Los datos empiezan a acumularse con esta versión. Los totales son estimaciones, las relecturas pueden sumar de nuevo y el último fragmento de un libro puede quedar sin registrar.
 
 El contador admite pasos hacia delante de al menos 15 palabras entre 5 y 240 segundos con un ritmo de 60 a 650 palabras por minuto. También suma intervalos de reproducción completados en Quick Read. Descarta los saltos del buscador, la vista continua y el tiempo en segundo plano. Guarda en localStorage totales diarios de segundos, palabras y palabras en Quick Read, sin texto ni identificadores de libros. El ritmo del mes divide las palabras totales entre el tiempo de ambas modalidades. Los totales se conservan al recargar, sin sincronización ni copia en el servidor.
+
+## Objetivos y rachas
+
+Abre **Estadísticas → Objetivos y rachas**. En **Editar objetivos** puedes cambiar los valores iniciales de 20 minutos diarios y dos libros mensuales. El tiempo y la racha usan el historial local existente. Se cuentan días consecutivos con lectura registrada, incluso si hoy todavía no has leído y ayer sí. El calendario empieza en lunes. Toca una fecha para ver el tiempo y las palabras. Las intensidades reflejan el objetivo actual.
+
+Elige un mes y abre **Marcar libros terminados**. Marca o desmarca cada lectura a mano. Llegar a la última página desde el buscador no suma un libro automáticamente. Se guarda una huella por título y origen en el mes elegido. Los minutos se estiman con el modo de páginas de texto y Quick Read. El tiempo en el visor de PDF original no se contabiliza.
+
+## PDF original y dibujo
+
+Al abrir un PDF nuevo verás la página original con su maquetación y colores. Pasa páginas con las flechas, introduce el número o desliza en horizontal al 100 %. Toca dos veces una zona para ampliarla o usa **−** y **+** hasta el 600 %. Toca el porcentaje para volver a la página completa. Se guarda la página y el zoom. Al recargar se vuelve a encuadrar la página.
+
+Pulsa el **lápiz** y dibuja con el dedo o el ratón. Hay tres tintas, rotulador amarillo y deshacer en la página actual. Pulsa **Listo** para volver a mover la página. Los trazos se guardan por separado en IndexedDB, vinculados a la lectura y a la página. La app conserva los trazos al quitar una lectura, como hace con las notas. Si cambias de edición con el mismo título y archivo, podrían quedar desplazados. El PDF original permanece intacto. Los dibujos se recuperan con la copia completa, no con la exportación del cuaderno.
+
+Pulsa **Texto** para cambiar a la lectura adaptable, el buscador, las notas y Quick Read. Pulsa **PDF** para volver a la hoja correspondiente. El orden de lectura de las columnas depende del texto extraíble del archivo. En páginas sin texto disponible solo se muestra la hoja original. No hay reconocimiento óptico ni soporte para PDF con contraseña. La app conserva los PDF nuevos en el dispositivo y usa PDF.js localmente. Las importaciones antiguas solo guardaron texto. Para recuperar su maquetación abre el mismo archivo con el mismo nombre desde la biblioteca, sin borrar la lectura anterior.
+
+## Copia completa y restauración
+
+1. Pulsa **Copia → Preparar copia completa → Guardar archivo**. Conserva el archivo `.mdreader` en una ubicación privada fuera del dispositivo, por ejemplo Archivos → iCloud Drive. El archivo está **sin cifrar** y contiene documentos, notas, trazos, metadatos y direcciones de origen. No se envía al Worker. Es una copia manual, sin sincronización automática.
+2. En la otra instalación abre **Copia → Restaurar desde archivo**, elige el archivo y revisa los recuentos. Solo activa la opción de usar los ajustes y objetivos de la copia si quieres sustituir los locales. Se selecciona por defecto si el dispositivo aún no tiene preferencias guardadas.
+3. Pulsa **Confirmar restauración**. Se añaden las lecturas que faltan. Para una lectura ya existente se conserva su contenido y posición local. Los identificadores de notas y trazos se deduplican y los libros terminados se combinan. Cuando un día aparece en ambas estadísticas se toma el registro diario con más tiempo para evitar sumar dos veces la misma actividad.
+
+Se incluyen los textos procesados, posiciones, ilustraciones conservadas, PDF originales disponibles, cuaderno guardado, dibujos, ritmo, historial, objetivos, ajustes y estado biónico. Guarda el EPUB y demás archivos fuente aparte. Se excluyen cachés, borradores sin guardar y miniaturas regenerables. El límite es de 60 lecturas tras combinar, 512 MiB por archivo de copia y 64 MiB por registro (incluida la cabecera con notas y trazos). Se necesita espacio temporal para la restauración. Si se supera el límite de lecturas, la operación se cancela sin expulsar libros.
+
+El formato contiene una cabecera JSON seguida de registros de lectura, imágenes binarias y PDF. Cada registro lleva longitud de 32 bits y SHA-256 para detectar daños accidentales. Utiliza únicamente copias propias de confianza. Las lecturas se validan y preparan una por una antes de incorporarlas en una transacción de IndexedDB. Los ajustes e históricos se guardan en localStorage, que no comparte transacciones con IndexedDB. Mantén la app abierta hasta que termine y conserva el archivo de copia.
 
 ## Temas de lectura
 
@@ -93,7 +117,7 @@ Las pruebas de navegador usan WebKit a tamaño iPhone 15 y pantalla desplegada, 
 ## Límites conocidos
 
 - Las páginas que necesitan sesión iniciada o que bloquean descargas automáticas pueden llegar cortadas o fallar: en ese caso, copia el texto y usa **Pegar texto**.
-- Las ilustraciones del EPUB deben estar dentro del archivo. Se admiten JPEG, PNG, GIF, WebP y AVIF si el navegador puede decodificarlos, también dentro de una envoltura SVG con una imagen. No se descargan imágenes remotas ni se ejecutan gráficos SVG. PDF y artículos siguen en vista de texto.
+- Las ilustraciones del EPUB deben estar dentro del archivo. Se admiten JPEG, PNG, GIF, WebP y AVIF si el navegador puede decodificarlos, también dentro de una envoltura SVG con una imagen. No se descargan imágenes remotas ni se ejecutan gráficos SVG. Los artículos siguen en vista de texto.
 - iOS puede borrar datos de webs que llevan mucho tiempo sin usarse. La app pide almacenamiento persistente, pero Apple no lo garantiza: en el peor caso se pierde el punto de lectura, no el libro, que sigue en Archivos.
 
 ## Leer un libro

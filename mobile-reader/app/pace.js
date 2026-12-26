@@ -11,6 +11,7 @@ function load() {
   return defaults;
 }
 let pace = load();
+export function reloadPace() { pace = load(); }
 let since = null;
 
 export function resetClock() {

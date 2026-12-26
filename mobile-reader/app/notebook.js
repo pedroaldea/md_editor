@@ -15,7 +15,7 @@ const limit = 16 * 1024 * 1024;
 const invalid = "Copia de subrayados no válida. No se ha importado nada.";
 
 // Only plain data, never HTML, book content or rendering instructions.
-function checkedClip(value) {
+export function checkedClip(value) {
   const { id, book, title, section, chapter, offset, quote, note, color, created } = value || {};
   if (typeof id !== "string" || !/^clip:[a-f0-9-]{36}$/u.test(id) ||
       ![book, title, section, quote, note].every(text => typeof text === "string") ||

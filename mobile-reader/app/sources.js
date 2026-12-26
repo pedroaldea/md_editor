@@ -280,7 +280,7 @@ export async function fromEpub(buffer, fileName = "Libro") {
   return { kind: "epub", title, author, source: fileName, chapters, images, coverIndex };
 }
 
-function rasterType(bytes) {
+export function rasterType(bytes) {
   if (!bytes) return null;
   const signature = String.fromCharCode(...bytes.subarray(0, 12));
   if (signature.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
@@ -348,9 +348,18 @@ export function pageParagraphs(items) {
   return paragraphs;
 }
 
-export async function fromPdf(buffer, fileName = "Documento.pdf", onProgress) {
+export async function pdfTask(data) {
   const lib = await loadPdfJs();
-  const task = lib.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false });
+  const vendor = new URL("./vendor/", import.meta.url);
+  return lib.getDocument({ data, isEvalSupported: false, useSystemFonts: true, useWasm: false,
+    wasmUrl: vendor.href, standardFontDataUrl: new URL("fonts/", vendor).href });
+}
+
+export async function fromPdf(buffer, fileName = "Documento.pdf", onProgress) {
+  // PDF.js transfers the input buffer to its worker. Retain the original for
+  // the visual reader and store it separately from frequently updated text.
+  const pdfData = new Uint8Array(buffer);
+  const task = await pdfTask(pdfData.slice());
   const pages = [];
   let meta;
   try {
@@ -358,21 +367,24 @@ export async function fromPdf(buffer, fileName = "Documento.pdf", onProgress) {
     meta = await pdf.getMetadata().catch(() => null);
     for (let number = 1; number <= pdf.numPages; number += 1) {
       const page = await pdf.getPage(number);
-      const content = await page.getTextContent();
-      pages.push(pageParagraphs(content.items));
+      const content = await page.getTextContent().catch(() => null);
+      pages.push(content ? pageParagraphs(content.items) : []);
       page.cleanup();
       onProgress?.(number, pdf.numPages);
     }
   } finally {
     await task.destroy();
   }
-  if (!pages.some((page) => page.length)) {
-    throw new Error("Este PDF no tiene texto seleccionable (parece escaneado).");
-  }
+  const pageMap = [];
   const PAGES_PER_CHAPTER = 10;
   const chapters = [];
   for (let start = 0; start < pages.length; start += PAGES_PER_CHAPTER) {
     const slice = pages.slice(start, start + PAGES_PER_CHAPTER);
+    let block = 0;
+    for (const paragraphs of slice) {
+      pageMap.push(paragraphs.length ? { chapter: chapters.length, block } : null);
+      block += paragraphs.length;
+    }
     const html = slice
       .flat()
       .map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`)
@@ -382,7 +394,8 @@ export async function fromPdf(buffer, fileName = "Documento.pdf", onProgress) {
     chapters.push({ title: `Páginas ${start + 1}–${last}`, html });
   }
   const title = meta?.info?.Title?.trim() || fileName.replace(/\.pdf$/iu, "");
-  return { kind: "pdf", title, author: meta?.info?.Author?.trim() || "", source: fileName, chapters };
+  if (!chapters.length) chapters.push({ title, html: "" });
+  return { kind: "pdf", title, author: meta?.info?.Author?.trim() || "", source: fileName, chapters, pageMap, pdfData };
 }
 
 // ---------- Web pages ----------

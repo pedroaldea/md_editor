@@ -1,10 +1,12 @@
 // Md Reader for iPhone: open articles, books and text, read them with bionic
 // emphasis or word-by-word Quick Read, and come back where you left off.
+import { setupPaper } from "./paper.js";
+import { setupArchive } from "./archive.js";
 import { cleanHtml, fromFile, fromText, fromWebPage } from "./sources.js";
 import { capture, restore, leafBlocks, quickSession, chapterWeights } from "./position.js";
 import { layoutPages } from "./pages.js";
 import { setupStats, quickWord, flushStats } from "./stats.js";
-import { chapterClock, recordTurn, resetClock } from "./pace.js";
+import { chapterClock, recordTurn, resetClock, reloadPace } from "./pace.js";
 import { setupLookup } from "./lookup.js";
 import { setupNotebook } from "./notebook.js";
 import { cover, resetShelf } from "./shelf.js";
@@ -153,6 +155,13 @@ $("#settings").addEventListener("close", () => {
   quietOnClose = false;
 });
 setupStats();
+setupArchive(normalize, async () => {
+  settings = loadSettings();
+  bionicOn = localStorage.getItem(BIONIC_KEY) === "1";
+  reloadPace();
+  applySettings();
+  await renderRecent();
+});
 $("#spread").addEventListener("change", (event) => saveSettings({ spread: event.target.checked }));
 $("#fixation").addEventListener("input", (event) => saveSettings({ bionicFixation: Number(event.target.value) }));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applySettings);
@@ -495,7 +504,7 @@ function savePosition() {
   clearTimeout(saveTimer);
   const anchor = bookmark();
   const progress = current.quick && anchor.quick ? current.weight(anchor.chapter, anchor.within) : current.progress;
-  const position = { ...anchor, progress };
+  const position = paper.position() || { ...anchor, progress, ...(current.item.kind === "pdf" && { original: false }) };
   current.item.position = position;
   library.savePosition(current.item.id, position).catch(() => {});
 }
@@ -562,6 +571,7 @@ function showReader(item, resume = false) {
   $("#quiet").setAttribute("aria-pressed", "false");
   setBionicButton();
   const position = item.position || { chapter: 0, block: 0 };
+  $("#pdf-open").hidden = item.kind !== "pdf";
   renderChapter(position.chapter || 0, position);
   document.fonts.ready.then(() => {
     if (current?.item === item && !current.quick && current.anchor && Math.abs(current.anchorY - scrollY) < 2) {
@@ -572,6 +582,7 @@ function showReader(item, resume = false) {
   if (settings.bed && !resume) toggleControls();
   if (!resume) history.pushState({ reading: item.id }, "");
   history.scrollRestoration = "manual";
+  if (item.hasPdf && position.original !== false) paper.open(item, position);
 }
 
 function showHome() {
@@ -580,6 +591,7 @@ function showHome() {
   savePosition();
   CSS.highlights?.delete("resume");
   readerScreen.classList.remove("quiet");
+  if ($("#paper").open) paper.close();
   if (current) releaseImages();
   current = null;
   lookup.reset();
@@ -591,7 +603,20 @@ function showHome() {
   renderRecent();
 }
 
-$("#back").addEventListener("click", () => (history.state?.reading ? history.back() : showHome()));
+const goBack = () => history.state?.reading ? history.back() : showHome();
+$("#back").addEventListener("click", goBack);
+const paper = setupPaper(goBack, spot => {
+  renderChapter(spot.chapter, spot);
+  content.focus({ preventScroll: true });
+  savePosition();
+}, savePosition);
+$("#pdf-open").onclick = () => {
+  if (!current.item.hasPdf) {
+    alert("Esta lectura solo conserva texto. Abre el mismo PDF desde la biblioteca para recuperar la vista original.");
+    return;
+  }
+  paper.open(current.item, bookmark());
+};
 addEventListener("popstate", () => current && showHome());
 
 $("#prev-chapter").addEventListener("click", () => {

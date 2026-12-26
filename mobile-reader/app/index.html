@@ -69,6 +69,7 @@
       <div class="library-tools">
         <button data-notebook aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>Mis subrayados</button>
         <button id="stats-open" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19v-6m7 6V5m7 14V9"/></svg>Estadísticas</button>
+        <button id="archive-open" aria-haspopup="dialog" aria-label="Copia de seguridad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/></svg>Copia</button>
       </div>
       <p id="status" role="status" aria-live="polite"></p>
 
@@ -89,6 +90,7 @@
           <span id="reader-title"></span>
           <span id="reader-meta"></span>
         </div>
+        <button class="icon-button" id="pdf-open" aria-label="Ver PDF original" hidden>PDF</button>
         <button class="icon-button" data-notebook aria-label="Subrayados de este libro" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
         </button>
@@ -134,6 +136,40 @@
       </div>
     </section>
 
+    <dialog id="paper" aria-labelledby="paper-title">
+      <header id="paper-heading">
+        <button id="paper-back" aria-label="Volver a la biblioteca">‹</button>
+        <strong id="paper-title"></strong>
+        <button id="ink-open" aria-label="Dibujar sobre el PDF">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 21 5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L4 16zM14 6l4 4M4 16l4 4"/></svg>
+        </button>
+        <button id="paper-text">Texto</button>
+      </header>
+      <header id="ink-tools" hidden>
+        <button data-pen="red" aria-label="Rojo" aria-pressed="true"></button>
+        <button data-pen="blue" aria-label="Azul" aria-pressed="false"></button>
+        <button data-pen="green" aria-label="Verde" aria-pressed="false"></button>
+        <button data-pen="marker" aria-label="Rotulador amarillo" aria-pressed="false"></button>
+        <button id="ink-undo" aria-label="Deshacer último trazo" disabled>↶</button>
+        <button id="ink-close">Listo</button>
+      </header>
+      <div id="paper-area" tabindex="0" role="region" aria-label="Página del PDF">
+        <div id="paper-sheet">
+          <canvas id="paper-canvas" role="img"></canvas>
+          <svg id="paper-ink" viewBox="0 0 10000 10000" preserveAspectRatio="none" aria-hidden="true"></svg>
+        </div>
+      </div>
+      <div id="paper-status" role="status"></div>
+      <footer>
+        <button id="paper-prev" aria-label="Página anterior del PDF">‹</button>
+        <input id="paper-page" inputmode="numeric" aria-label="Ir a página del PDF" type="number" min="1" />
+        <span id="paper-total"></span>
+        <button id="paper-next" aria-label="Página siguiente del PDF">›</button>
+        <button id="paper-minus" aria-label="Alejar">−</button>
+        <button id="paper-fit" aria-label="Ajustar página completa">100%</button>
+        <button id="paper-plus" aria-label="Acercar">+</button>
+      </footer>
+    </dialog>
     <dialog id="illustration" aria-label="Ilustración ampliada">
       <form method="dialog"><button class="icon-button" aria-label="Cerrar imagen">×</button></form>
       <img alt="" />
@@ -211,18 +247,46 @@
       </div>
     </dialog>
 
+    <dialog id="archive" aria-labelledby="archive-title">
+      <div class="reading-settings">
+        <form method="dialog" class="settings-head">
+          <h2 id="archive-title">Copia de seguridad</h2>
+          <button class="wide" id="archive-close">Listo</button>
+        </form>
+        <div class="sheet">
+          <p>Guarda tus lecturas, PDF originales disponibles, dibujos, imágenes, posiciones, subrayados, notas, estadísticas, objetivos y ajustes.</p>
+          <button class="primary" id="archive-create">Preparar copia completa</button>
+          <a id="archive-download" hidden>Guardar archivo</a>
+          <p class="muted">El archivo contiene textos y notas sin cifrar. Guárdalo en un lugar privado, como tu iCloud Drive. Conserva los originales aparte.</p>
+          <button id="archive-select">Restaurar desde archivo</button>
+          <input type="file" id="archive-file" hidden />
+          <div id="archive-status" role="status"></div>
+          <div id="archive-review" hidden>
+            <p>Se añadirán las lecturas y notas que falten. Se mantienen tus libros y posiciones actuales. Si un día ya tiene datos, se conserva el total diario con más tiempo.</p>
+            <label><input id="archive-settings" type="checkbox" /> Usar los ajustes y objetivos de la copia</label>
+            <button id="archive-apply" class="primary wide">Confirmar restauración</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
     <dialog id="stats" aria-labelledby="stats-title">
-      <form method="dialog" class="reading-settings">
-        <header class="settings-head">
+      <div class="reading-settings">
+        <form method="dialog" class="settings-head">
           <h2 id="stats-title">Estadísticas</h2>
           <button class="wide">Listo</button>
-        </header>
+        </form>
         <div class="sheet">
           <div class="setting">
             <button type="button" class="icon-button" id="month-prev" aria-label="Mes anterior">‹</button>
             <strong id="month-name" aria-live="polite"></strong>
             <button type="button" class="icon-button" id="month-next" aria-label="Mes siguiente">›</button>
           </div>
+          <div id="stats-switch" class="segmented">
+            <button id="show-totals" aria-pressed="true">Resumen</button>
+            <button id="show-goals" aria-pressed="false">Objetivos y rachas</button>
+          </div>
+          <div id="totals-panel">
           <section aria-label="Actividad diaria" class="activity">
             <div>Tiempo de lectura</div>
             <strong id="stats-time"></strong>
@@ -236,8 +300,35 @@
           </dl>
           <div id="stats-quick"></div>
           <p>Estimaciones según el paso de páginas a ritmo de lectura y la reproducción en Quick Read. Se excluye la vista continua. Datos solo en este dispositivo.</p>
+          </div>
+          <div id="goals-panel" hidden>
+            <section id="goal-card" aria-label="Progreso de objetivos">
+              <div><strong>Hoy</strong><strong id="streak"></strong></div>
+              <label for="today-meter">Tiempo de hoy <span id="today-label"></span></label>
+              <progress id="today-meter"></progress>
+              <label for="books-meter">Libros del mes <span id="books-label"></span></label>
+              <progress id="books-meter"></progress>
+            </section>
+            <details id="targets">
+              <summary>Editar objetivos</summary>
+              <form id="targets-form">
+                <label>Minutos al día<input id="target-minutes" type="number" inputmode="numeric" min="1" max="1440" required /></label>
+                <label>Libros al mes<input id="target-books" type="number" inputmode="numeric" min="1" max="60" required /></label>
+                <button class="primary">Guardar objetivos</button>
+              </form>
+            </details>
+            <details id="finished">
+              <summary>Marcar libros terminados</summary>
+              <div id="finished-list"></div>
+            </details>
+            <div id="goal-status" role="status"></div>
+            <div class="week" aria-hidden="true"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+            <div id="calendar" role="group" aria-label="Calendario de lectura"></div>
+            <div id="day-info" role="status"></div>
+            <p>Cuanto más intenso sea el color, más cerca estás del objetivo. Para la racha cuenta cada día con lectura registrada en páginas o Quick Read.</p>
+          </div>
         </div>
-      </form>
+      </div>
     </dialog>
 
     <dialog id="settings" aria-labelledby="settings-title">

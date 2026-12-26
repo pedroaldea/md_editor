@@ -1,0 +1,191 @@
+import { setupInk } from "./ink.js";
+import { pdfTask } from "./sources.js";
+import { pdfBytes } from "./library.js";
+
+const $ = id => document.getElementById(id);
+const dialog = $("paper");
+const area = $("paper-area");
+const canvas = $("paper-canvas");
+const field = $("paper-page");
+const status = $("paper-status");
+const zooms = [1, 1.5, 2, 2.5, 3, 4, 5, 6];
+const clamp = (x, max) => Math.min(max, Math.max(1, x));
+
+export function setupPaper(back, returnText, save) {
+  const ink = setupInk();
+  let session;
+  let rendering;
+  let sequence = 0;
+  let later;
+  function paintControls() {
+    const { page, count, zoom, map } = session;
+    field.value = page;
+    field.max = count;
+    $("paper-total").textContent = "/ " + count;
+    $("paper-prev").disabled = page <= 1;
+    $("paper-next").disabled = page >= count;
+    $("paper-text").hidden = !map[page - 1];
+    $("paper-minus").disabled = zoom === 1;
+    $("paper-plus").disabled = zoom === zooms.at(-1);
+    $("paper-fit").textContent = Math.round(zoom * 100) + "%";
+    $("paper-fit").setAttribute("aria-label", $("paper-fit").textContent + " · Ajustar página completa");
+    canvas.setAttribute("aria-label", "Página " + page + " de " + count);
+  }
+
+  function center() {
+    return [(area.scrollLeft + area.clientWidth / 2) / Math.max(1, area.scrollWidth),
+      (area.scrollTop + area.clientHeight / 2) / Math.max(1, area.scrollHeight)];
+  }
+  async function draw(focus = [0.5, 0]) {
+    const ticket = ++sequence;
+    const { doc, page, zoom } = session;
+    paintControls();
+    if (!doc) return;
+    rendering?.cancel();
+    status.textContent = "Preparando página…";
+    ink.reset();
+    $("paper-sheet").style.visibility = "hidden";
+    try {
+      const pdfPage = await doc.getPage(page);
+      if (ticket !== sequence) return;
+      const base = pdfPage.getViewport({ scale: 1 });
+      const scale = Math.min((area.clientWidth - 8) / base.width, (area.clientHeight - 8) / base.height) * zoom;
+      const width = base.width * scale;
+      const height = base.height * scale;
+      // Limit canvas memory even on high-DPI phones with very large posters.
+      const ratio = Math.min(devicePixelRatio, 3, 4096 / Math.max(width, height), Math.sqrt(8000000 / (width * height)));
+      const viewport = pdfPage.getViewport({ scale: scale * ratio });
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      canvas.style.width = width + "px";
+      canvas.style.height = height + "px";
+      // Allocate the resized backing store before PDF.js sets its transform.
+      // Lazy allocation in WebKit can otherwise apply the Y flip twice.
+      const canvasContext = canvas.getContext("2d", { willReadFrequently: true });
+      canvasContext.getImageData(0, 0, 1, 1);
+      const task = pdfPage.render({ canvas, canvasContext, viewport });
+      rendering = task;
+      await task.promise;
+      if (ticket !== sequence) return;
+      await ink.load(session.id, page);
+      if (ticket !== sequence) return;
+      $("paper-sheet").style.visibility = "";
+      area.scrollTo(focus[0] * area.scrollWidth - area.clientWidth / 2, focus[1] * area.scrollHeight - area.clientHeight / 2);
+      status.textContent = "";
+      pdfPage.cleanup();
+    } catch {
+      if (ticket === sequence) status.textContent = "No se pudo dibujar la página. Prueba otra página o la vista de texto.";
+    }
+  }
+
+  function turn(value) {
+    if (!session) return;
+    const page = clamp(Math.round(value) || session.page, session.count);
+    if (page === session.page) return paintControls();
+    session.page = page;
+    session.changed = true;
+    draw();
+    save();
+  }
+  function zoom(value, focus = center()) {
+    if (!session || !value) return;
+    session.zoom = value;
+    draw(focus);
+    save();
+  }
+  function position() {
+    if (!session) return null;
+    const { page, zoom, map, anchor, count, changed } = session;
+    const point = changed && map[page - 1] ? { ...map[page - 1], word: 0, start: false } : anchor;
+    return { ...point, original: true, pdfPage: page, zoom, progress: page / count };
+  }
+  function close() {
+    ink.close();
+    sequence++;
+    clearTimeout(later);
+    rendering?.cancel();
+    rendering = null;
+    const old = session;
+    session = null;
+    dialog.close();
+    canvas.width = canvas.height = 0;
+    old?.task?.destroy().catch(() => {});
+  }
+  function text() {
+    if (!session) return;
+    if (!session.map[session.page - 1]) return back();
+    const { original, pdfPage, zoom, progress, ...spot } = position();
+    close();
+    returnText(spot);
+  }
+
+  async function open(item, anchor) {
+    const map = item.pageMap;
+    const index = map.findLastIndex(p => p && (p.chapter < anchor.chapter ||
+      (p.chapter === anchor.chapter && p.block <= anchor.block)));
+    const page = clamp(anchor.pdfPage || index + 1, map.length);
+    const active = { id: item.id, map, page, anchor, count: map.length, zoom: zooms.includes(anchor.zoom) ? anchor.zoom : 1 };
+    session = active;
+    $("paper-title").textContent = item.title;
+    status.textContent = "Abriendo PDF…";
+    paintControls();
+    dialog.showModal();
+    save();
+    try {
+      const bytes = item.pdfData || await pdfBytes(item.id);
+      delete item.pdfData;
+      if (active !== session) return;
+      const task = await pdfTask(bytes);
+      if (active !== session) return void task.destroy();
+      active.task = task;
+      const doc = await task.promise;
+      if (active !== session) return;
+      active.doc = doc;
+      active.count = doc.numPages;
+      active.page = clamp(active.page, doc.numPages);
+      draw();
+    } catch {
+      if (active === session) status.textContent = "No se pudo abrir el original. Vuelve a abrir el archivo PDF desde la biblioteca.";
+    }
+  }
+
+  $("paper-back").onclick = back;
+  $("paper-text").onclick = text;
+  $("paper-prev").onclick = () => turn(session.page - 1);
+  $("paper-next").onclick = () => turn(session.page + 1);
+  $("paper-fit").onclick = () => zoom(1);
+  $("paper-plus").onclick = () => zoom(zooms[zooms.indexOf(session.zoom) + 1]);
+  $("paper-minus").onclick = () => zoom(zooms[zooms.indexOf(session.zoom) - 1]);
+  field.onchange = () => turn(field.valueAsNumber);
+  field.onfocus = () => field.select();
+  field.onkeydown = event => { if (event.key === "Enter") field.blur(); };
+  dialog.oncancel = event => { event.preventDefault(); if ($("ink-tools").hidden) text(); else $("ink-close").click(); };
+  dialog.onkeydown = event => {
+    if (event.target === field) return;
+    if (["PageDown", "PageUp", "ArrowRight", "ArrowLeft"].includes(event.key)) {
+      if (session.zoom > 1 && event.key.startsWith("Arrow")) return;
+      event.preventDefault();
+      turn(session.page + (["PageDown", "ArrowRight"].includes(event.key) ? 1 : -1));
+    }
+  };
+  canvas.ondblclick = event => {
+    const rect = canvas.getBoundingClientRect();
+    zoom(session.zoom === 1 ? 3 : 1, [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height]);
+  };
+  let touch;
+  area.addEventListener("touchstart", e => {
+    touch = $("ink-tools").hidden && session.zoom === 1 && e.touches.length === 1 ? e.touches[0] : null;
+  }, { passive: true });
+  area.addEventListener("touchend", e => {
+    if (!touch || window.visualViewport?.scale > 1) return;
+    const dx = e.changedTouches[0].clientX - touch.clientX;
+    const dy = e.changedTouches[0].clientY - touch.clientY;
+    touch = null;
+    if (Math.abs(dx) > Math.max(44, Math.abs(dy) * 1.5)) turn(session.page + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+  new ResizeObserver(() => {
+    clearTimeout(later);
+    if (session?.doc) later = setTimeout(() => { if (session?.doc) draw(center()); }, 100);
+  }).observe(area);
+  return { open, position, close };
+}
