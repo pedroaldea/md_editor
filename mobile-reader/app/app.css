@@ -687,8 +687,12 @@ dialog { overscroll-behavior: contain; }
 #illustration button { font-size: 24px; }
 #illustration img { display: block; max-width: 100%; max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 96px); object-fit: contain; }
 
-#spread-row { min-height: 44px; cursor: pointer; }
-#spread { width: 22px; height: 22px; accent-color: var(--link); }
+.view-picker .segmented { width: 100%; gap: 4px; }
+.view-picker .segmented button { flex: 1; padding-inline: 3px; }
+.view-picker small { display: block; font-size: 13px; color: var(--muted); margin: 6px 0 2px; }
+@media (max-width: 360px) {
+  .view-picker .segmented button { font-size: 13px; }
+}
 .paged.book .page { max-width: calc(2 * var(--reader-width)); }
 .paged .spread {
   --gutter: 40px;
@@ -817,6 +821,8 @@ dialog { overscroll-behavior: contain; }
   font-weight: 500;
   touch-action: manipulation;
 }
+.quiet #reveal:not(:focus-visible) { animation: hide-exit .2s ease 2s forwards; }
+@keyframes hide-exit { to { opacity: 0; } }
 .quiet #reveal svg { width: 16px; height: 16px; }
 .paged .page { touch-action: manipulation; }
 
@@ -837,7 +843,7 @@ dialog { overscroll-behavior: contain; }
   background: var(--bg);
 }
 #paper header, #paper footer { display: flex; align-items: center; padding: 3px 4px; gap: 2px; min-width: 0; }
-#paper-title { flex: 1; min-width: 0; font-size: 15px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+#paper-title { padding-inline: 5px; flex: 1; min-width: 0; font-size: 15px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 #paper button { min-width: 42px; border: 0; padding: 0 6px; font-size: 24px; background: transparent; color: var(--link); }
 #paper #paper-text, #paper #paper-fit { font-size: 15px; font-weight: 600; }
 #paper-page { width: 52px; min-height: 38px; padding: 2px; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; appearance: textfield; }
@@ -895,6 +901,34 @@ dialog { overscroll-behavior: contain; }
   #paper #ink-tools { gap: 1px; }
   #paper #ink-close { padding: 0 7px; }
 }
+
+/* Keep the original sheet free of overlays. A keyboard or assistive
+   technology can still reach the exit without a pointer gesture. */
+#paper #paper-focus {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+#paper #paper-focus svg { width: 17px; height: 17px; }
+@media (max-width: 420px) {
+  #paper #paper-focus svg { display: none; }
+}
+#paper-exit { display: none; }
+#paper[open].focused { grid-template-rows: minmax(0, 1fr); }
+#paper.focused :is(header, footer) { display: none; }
+#paper.focused #paper-area { overflow: clip; background: var(--bg); }
+#paper.focused #paper-status { position: absolute; }
+#paper.focused #paper-exit {
+  display: block;
+  position: absolute;
+  top: var(--safe-top);
+  right: var(--safe-right);
+  font-size: 15px;
+  background: var(--bg);
+}
+#paper.focused #paper-exit:not(:focus-visible) { clip-path: inset(50%); pointer-events: none; }
 
 /* Shared articles */
 #link-recovery, #share-source { color: var(--link); display: inline-block; font-size: 15px; padding: 10px 0; }

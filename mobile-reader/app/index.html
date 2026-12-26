@@ -158,6 +158,10 @@
         <button class="icon-button" id="paper-share" aria-label="Compartir enlace original" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l4-4 4 4M12 2v13M7 10H4v11h16V10h-3"/></svg>
         </button>
+        <button id="paper-focus" class="icon-button" aria-label="Foco en el PDF. Toca el centro para salir">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+          Foco
+        </button>
         <button id="ink-open" aria-label="Dibujar sobre el PDF">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 21 5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L4 16zM14 6l4 4M4 16l4 4"/></svg>
         </button>
@@ -179,6 +183,7 @@
         </div>
       </div>
       <div id="paper-status" role="status"></div>
+      <button id="paper-exit">Salir del modo foco</button>
       <footer>
         <button id="paper-prev" aria-label="Página anterior del PDF">‹</button>
         <input id="paper-page" inputmode="numeric" aria-label="Ir a página del PDF" type="number" min="1" />
@@ -357,20 +362,20 @@
           <button class="wide" value="close">Listo</button>
         </header>
         <div class="sheet">
+          <div class="view-picker">
+            <div class="segmented" role="radiogroup" aria-label="Vista de lectura" aria-describedby="view-hint">
+              <button type="button" role="radio" data-flow="pages">Una página</button>
+              <button type="button" role="radio" data-flow="spread">Doble</button>
+              <button type="button" role="radio" data-flow="scroll">Continua</button>
+            </div>
+            <small id="view-hint">Doble página solo en horizontal si hay espacio.</small>
+          </div>
           <div id="theme-options" class="swatches" role="radiogroup" aria-label="Tema"></div>
           <label id="bed-row" class="setting">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg>
             <span>Modo cama<small id="bed-hint">Toca abajo para avanzar. Toca el centro o arriba para ver los controles.</small></span>
             <input id="bed" type="checkbox" aria-label="Modo cama" aria-describedby="bed-hint" />
           </label>
-          <div class="setting">
-            <span>Vista</span>
-            <span class="segmented" role="radiogroup" aria-label="Vista de lectura">
-              <button type="button" role="radio" data-flow="pages">Páginas</button>
-              <button type="button" role="radio" data-flow="scroll">Continua</button>
-            </span>
-          </div>
-          <label class="setting" id="spread-row">Doble página solo en horizontal<input type="checkbox" id="spread" /></label>
           <div class="setting">
             <span>Tamaño</span>
             <span class="stepper">

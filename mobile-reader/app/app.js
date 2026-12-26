@@ -75,10 +75,9 @@ function applySettings() {
   rootElement.toggleAttribute("data-bed", settings.bed);
   $("#bed").checked = settings.bed;
   readerScreen.classList.toggle("paged", settings.flow === "pages");
-  $("#spread").checked = settings.landscapeSpread;
-  $("#spread-row").hidden = settings.flow !== "pages";
+  const view = settings.flow === "pages" && settings.landscapeSpread ? "spread" : settings.flow;
   for (const button of document.querySelectorAll("[data-flow]")) {
-    button.setAttribute("aria-checked", String(button.dataset.flow === settings.flow));
+    button.setAttribute("aria-checked", String(button.dataset.flow === view));
   }
   rootElement.style.setProperty("--reader-size", `${settings.readerFontSize}px`);
   rootElement.style.setProperty("--reader-width", `${settings.readerWidth}px`);
@@ -131,7 +130,10 @@ document.addEventListener("click", (event) => {
   } else if (target.dataset.setting === "smaller") saveSettings({ readerFontSize: settings.readerFontSize - 1 });
   else if (target.dataset.setting === "bigger") saveSettings({ readerFontSize: settings.readerFontSize + 1 });
   else if (target.dataset.choice) saveSettings({ [target.dataset.choice]: Number(target.value) });
-  else if (target.dataset.flow) saveSettings({ flow: target.dataset.flow });
+  else if (target.dataset.flow) saveSettings({
+    flow: target.dataset.flow === "scroll" ? "scroll" : "pages",
+    landscapeSpread: target.dataset.flow === "spread"
+  });
   else if (target.dataset.font) saveSettings({ readerFont: target.dataset.font });
   else if (target.dataset.themeOption) saveSettings({ theme: target.dataset.themeOption, bed: false });
 });
@@ -163,7 +165,6 @@ setupArchive(normalize, async () => {
   applySettings();
   await renderRecent();
 });
-$("#spread").addEventListener("change", (event) => saveSettings({ landscapeSpread: event.target.checked }));
 $("#fixation").addEventListener("input", (event) => saveSettings({ bionicFixation: Number(event.target.value) }));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applySettings);
 
