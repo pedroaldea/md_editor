@@ -1,3 +1,4 @@
+import { textGuide } from "./pdf-lines.js";
 import { setupInk } from "./ink.js";
 import { pdfTask } from "./sources.js";
 import { pdfBytes } from "./library.js";
@@ -67,7 +68,16 @@ export function setupPaper(back, returnText, save) {
       rendering = task;
       await task.promise;
       if (ticket !== sequence) return;
-      await ink.load(session.id, page);
+      const current = session;
+      if (current.guidePage !== page) {
+        current.guidePage = page;
+        // Defer measuring words until the pencil opens. Reuse across zoom levels.
+        let pending;
+        current.getGuide = current.map[page - 1]
+          ? () => pending ??= pdfPage.getTextContent().then(content => textGuide(content, base)).catch(() => null)
+          : null;
+      }
+      await ink.load(current.id, page, current.getGuide);
       if (ticket !== sequence) return;
       $("paper-sheet").style.visibility = "";
       area.scrollTo(focus[0] * area.scrollWidth - area.clientWidth / 2, focus[1] * area.scrollHeight - area.clientHeight / 2);

@@ -28,6 +28,8 @@ Elige un mes y abre **Marcar libros terminados**. Marca o desmarca cada lectura 
 
 Al abrir un PDF nuevo verás la página original con su maquetación y colores. Pasa páginas con las flechas, introduce el número o desliza en horizontal al 100 %. Toca dos veces una zona para ampliarla o usa **−** y **+** hasta el 600 %. Toca el porcentaje para volver a la página completa. Se guarda la página y el zoom. Al recargar se vuelve a encuadrar la página.
 
+Para subrayar una frase en la hoja original, pulsa **Lápiz → Aa** y arrastra desde la primera palabra hasta la última. También puedes hacerlo hacia atrás o tocar una palabra suelta. Se dibuja una franja recta por renglón y **Deshacer** quita el gesto entero. El lector estima los límites de las palabras a partir del texto horizontal que detecta PDF.js. En tipografías especiales y columnas muy próximas el ajuste puede ser impreciso. En un escaneo sin texto, Aa queda desactivado y sigue disponible el rotulador libre.
+
 Pulsa el **lápiz** y dibuja con el dedo o el ratón. Hay tres tintas, rotulador amarillo y deshacer en la página actual. Pulsa **Listo** para volver a mover la página. Los trazos se guardan por separado en IndexedDB, vinculados a la lectura y a la página. La app conserva los trazos al quitar una lectura, como hace con las notas. Si cambias de edición con el mismo título y archivo, podrían quedar desplazados. El PDF original permanece intacto. Los dibujos se recuperan con la copia completa, no con la exportación del cuaderno.
 
 Pulsa **Texto** para cambiar a la lectura adaptable, el buscador, las notas y Quick Read. Pulsa **PDF** para volver a la hoja correspondiente. El orden de lectura de las columnas depende del texto extraíble del archivo. En páginas sin texto disponible solo se muestra la hoja original. No hay reconocimiento óptico ni soporte para PDF con contraseña. La app conserva los PDF nuevos en el dispositivo y usa PDF.js localmente. Las importaciones antiguas solo guardaron texto. Para recuperar su maquetación abre el mismo archivo con el mismo nombre desde la biblioteca, sin borrar la lectura anterior.
@@ -101,6 +103,12 @@ En la app **Atajos**:
 5. Añade la acción **Abrir URL**.
 
 Uso: en un artículo en Chrome → Compartir → **Leer en Md Reader**. La primera vez en cada web Chrome puede pedir permiso.
+
+También puedes pegar un mensaje que contenga un enlace. En navegadores compatibles, la PWA instalada admite recibir enlaces mediante Web Share Target. En el iPhone conserva el Atajo. Para texto privado usa **Pegar texto** dentro de la app, ya que el texto compartido mediante URL puede llegar al servidor.
+
+Los enlaces públicos a PDF de hasta 6 MiB servidos como `application/pdf` se abren en el visor original. Si pesan más, ábrelos desde Archivos (hasta 64 MiB). Si la descarga falla, puedes corregir el enlace y volver a intentarlo o pulsar **Abrir original**. Para enviar un artículo o PDF abierto desde la web, pulsa **Compartir enlace original**. La app comparte el enlace, con su consulta, y el título. Los trazos y notas quedan en tu biblioteca. Si el navegador no ofrece la hoja de compartir, puedes copiar la dirección.
+
+[Capturas y pruebas de subrayado y enlaces](../docs/mobile-reader/lines/README.md)
 
 ## Desarrollo
 

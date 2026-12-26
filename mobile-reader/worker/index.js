@@ -111,14 +111,24 @@ export async function fetchArticle(request, fetcher = fetch) {
     return json(502, { error: `La web respondió con un error (${response.status}).${hint}` });
   }
   const contentType = response.headers.get("content-type") || "text/html";
-  if (!TEXT_TYPES.test(contentType)) {
+  const pdf = /^application\/pdf(?:;|$)/iu.test(contentType) &&
+    request.headers.get("accept")?.includes("application/pdf");
+  if (!pdf && !TEXT_TYPES.test(contentType)) {
     return json(415, { error: "Ese enlace no es una página de texto. Si es un PDF o un EPUB, descárgalo y ábrelo desde Archivos." });
   }
   let bytes;
   try {
     bytes = await readLimited(response);
   } catch {
-    return json(413, { error: "La página es demasiado grande." });
+    return json(413, { error: pdf ? "Este PDF supera 6 MiB. Descárgalo y ábrelo desde Archivos." : "La página es demasiado grande." });
+  }
+  // Only the updated reader opts into binary responses. Keep the same
+  // public URL, redirect and download limits as an ordinary shared link.
+  if (pdf) {
+    return new Response(bytes, { headers: {
+      "content-type": "application/pdf", "cache-control": "no-store",
+      "content-disposition": "attachment", "x-content-type-options": "nosniff"
+    } });
   }
   const charset = detectCharset(contentType, bytes.subarray(0, 4096));
   return json(200, { url: target.href, contentType, body: decode(bytes, charset) });

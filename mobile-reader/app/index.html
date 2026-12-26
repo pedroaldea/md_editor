@@ -31,7 +31,7 @@
   <body>
     <main id="home" class="screen">
       <header class="home-head">
-        <h1>Md Reader</h1>
+        <h1><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 5q7-1 12 4v19q-5-5-12-4zM29 5q-7-1-12 4v19q5-5 12-4z"/><path d="m20 6 6-3v11l-3-1-3 4z" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/></svg>Md Reader</h1>
         <button type="button" class="icon-button theme-button" data-open-themes aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></svg>
           Tema
@@ -40,13 +40,14 @@
       </header>
 
       <ul id="continue-list" aria-label="Última lectura" hidden></ul>
-      <form id="link-form" class="card">
-        <label for="link-input">Leer un artículo</label>
+      <form id="link-form" class="card" novalidate>
+        <label for="link-input">Leer desde un enlace</label>
         <div class="row">
           <input id="link-input" type="url" inputmode="url" placeholder="Pega un enlace…" autocomplete="off" autocapitalize="off" spellcheck="false" />
           <button type="submit" class="primary">Leer</button>
         </div>
         <button type="button" id="paste-link" class="link-button">Pegar enlace copiado</button>
+        <a id="link-recovery" target="_blank" rel="noopener noreferrer" hidden>Abrir original</a>
       </form>
 
       <div class="actions">
@@ -90,6 +91,9 @@
           <span id="reader-title"></span>
           <span id="reader-meta"></span>
         </div>
+        <button class="icon-button" id="share-link" aria-label="Compartir enlace original" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l4-4 4 4M12 2v13M7 10H4v11h16V10h-3"/></svg>
+        </button>
         <button class="icon-button" id="pdf-open" aria-label="Ver PDF original" hidden>PDF</button>
         <button class="icon-button" data-notebook aria-label="Subrayados de este libro" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
@@ -136,10 +140,21 @@
       </div>
     </section>
 
+    <dialog id="share-options" aria-labelledby="share-title">
+      <form class="sheet" method="dialog">
+        <header class="settings-head"><h2 id="share-title">Compartir enlace</h2><button class="wide">Listo</button></header>
+        <input id="share-address" type="url" aria-label="Enlace original" readonly />
+        <button type="button" id="copy-source" class="primary">Copiar enlace</button>
+        <a id="share-source" target="_blank" rel="noopener noreferrer">Abrir original</a>
+      </form>
+    </dialog>
     <dialog id="paper" aria-labelledby="paper-title">
       <header id="paper-heading">
         <button id="paper-back" aria-label="Volver a la biblioteca">‹</button>
         <strong id="paper-title"></strong>
+        <button class="icon-button" id="paper-share" aria-label="Compartir enlace original" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l4-4 4 4M12 2v13M7 10H4v11h16V10h-3"/></svg>
+        </button>
         <button id="ink-open" aria-label="Dibujar sobre el PDF">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 21 5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L4 16zM14 6l4 4M4 16l4 4"/></svg>
         </button>
@@ -150,6 +165,7 @@
         <button data-pen="blue" aria-label="Azul" aria-pressed="false"></button>
         <button data-pen="green" aria-label="Verde" aria-pressed="false"></button>
         <button data-pen="marker" aria-label="Rotulador amarillo" aria-pressed="false"></button>
+        <button id="ink-highlight" data-pen="highlight" aria-label="Subrayar texto por líneas" aria-pressed="false"><span aria-hidden="true">Aa</span></button>
         <button id="ink-undo" aria-label="Deshacer último trazo" disabled>↶</button>
         <button id="ink-close">Listo</button>
       </header>
