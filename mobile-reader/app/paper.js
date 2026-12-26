@@ -1,4 +1,5 @@
 import { tapDirection } from "./pages.js";
+import { focusScale } from "./pdf-focus.js";
 import { textGuide } from "./pdf-lines.js";
 import { setupInk } from "./ink.js";
 import { pdfTask } from "./sources.js";
@@ -8,6 +9,7 @@ const $ = id => document.getElementById(id);
 const dialog = $("paper");
 const area = $("paper-area");
 const canvas = $("paper-canvas");
+const sheet = $("paper-sheet");
 const field = $("paper-page");
 const status = $("paper-status");
 const zooms = [1, 1.5, 2, 2.5, 3, 4, 5, 6];
@@ -18,9 +20,11 @@ export function setupPaper(back, returnText, save) {
   let session;
   let rendering;
   let sequence = 0;
-  let later;
+  let later, centerTap;
+  let areaWidth, areaHeight;
   function paintControls() {
     const { page, count, zoom, map } = session;
+    dialog.classList.toggle("focused", session.focused);
     field.value = page;
     field.max = count;
     $("paper-total").textContent = "/ " + count;
@@ -40,22 +44,28 @@ export function setupPaper(back, returnText, save) {
   }
   async function draw(focus = [0.5, 0]) {
     const ticket = ++sequence;
-    const { doc, page, zoom } = session;
+    clearTimeout(centerTap);
+    clearTimeout(later);
+    const { doc, page, zoom, focused } = session;
     paintControls();
     if (!doc) return;
     rendering?.cancel();
-    status.textContent = "Preparando página…";
+    status.textContent = focused ? "" : "Preparando página…";
     ink.reset();
-    $("paper-sheet").style.visibility = "hidden";
+    sheet.style.visibility = "hidden";
+    sheet.style.transform = "";
+    areaWidth = area.clientWidth;
+    areaHeight = area.clientHeight;
     try {
       const pdfPage = await doc.getPage(page);
       if (ticket !== sequence) return;
       const base = pdfPage.getViewport({ scale: 1 });
-      const scale = Math.min((area.clientWidth - 8) / base.width, (area.clientHeight - 8) / base.height) * zoom;
+      const gap = focused ? 4 : 8;
+      const scale = Math.min((areaWidth - gap) / base.width, (areaHeight - gap) / base.height) * zoom;
       const width = base.width * scale;
       const height = base.height * scale;
       // Limit canvas memory even on high-DPI phones with very large posters.
-      const ratio = Math.min(devicePixelRatio, 3, 4096 / Math.max(width, height), Math.sqrt(8000000 / (width * height)));
+      const ratio = Math.min(devicePixelRatio * (focused ? 1.2 : 1), 3, 4096 / Math.max(width, height), Math.sqrt(8000000 / (width * height)));
       const viewport = pdfPage.getViewport({ scale: scale * ratio });
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
@@ -80,7 +90,10 @@ export function setupPaper(back, returnText, save) {
       }
       await ink.load(current.id, page, current.getGuide);
       if (ticket !== sequence) return;
-      $("paper-sheet").style.visibility = "";
+      if (focused && !ink.hasEdgeInk()) {
+        sheet.style.transform = "scale(" + focusScale(canvasContext, area, width, height) + ")";
+      }
+      sheet.style.visibility = "";
       area.scrollTo(focus[0] * area.scrollWidth - area.clientWidth / 2, focus[1] * area.scrollHeight - area.clientHeight / 2);
       status.textContent = "";
       pdfPage.cleanup();
@@ -104,13 +117,22 @@ export function setupPaper(back, returnText, save) {
     draw(focus);
     save();
   }
+  function setFocus(on) {
+    if (!session || !$("ink-tools").hidden) return;
+    session.focused = on;
+    session.zoom = 1;
+    draw();
+    (on ? area : $("paper-focus")).focus({ preventScroll: true });
+    save();
+  }
   function position() {
     if (!session) return null;
     const { page, zoom, map, anchor, count, changed } = session;
     const point = changed && map[page - 1] ? { ...map[page - 1], word: 0, start: false } : anchor;
-    return { ...point, original: true, pdfPage: page, zoom, progress: page / count };
+    return { ...point, original: true, pdfPage: page, pdfFocus: session.focused, zoom, progress: page / count };
   }
   function close() {
+    clearTimeout(centerTap);
     ink.close();
     sequence++;
     clearTimeout(later);
@@ -119,13 +141,14 @@ export function setupPaper(back, returnText, save) {
     const old = session;
     session = null;
     dialog.close();
+    dialog.classList.remove("focused");
     canvas.width = canvas.height = 0;
     old?.task?.destroy().catch(() => {});
   }
   function text() {
     if (!session) return;
     if (!session.map[session.page - 1]) return back();
-    const { original, pdfPage, zoom, progress, ...spot } = position();
+    const { original, pdfPage, pdfFocus, zoom, progress, ...spot } = position();
     close();
     returnText(spot);
   }
@@ -136,11 +159,13 @@ export function setupPaper(back, returnText, save) {
       (p.chapter === anchor.chapter && p.block <= anchor.block)));
     const page = clamp(anchor.pdfPage || index + 1, map.length);
     const active = { id: item.id, map, page, anchor, count: map.length, zoom: zooms.includes(anchor.zoom) ? anchor.zoom : 1 };
+    active.focused = anchor.pdfFocus === true && active.zoom === 1;
     session = active;
     $("paper-title").textContent = item.title;
     status.textContent = "Abriendo PDF…";
     paintControls();
     dialog.showModal();
+    if (active.focused) area.focus({ preventScroll: true });
     save();
     try {
       const bytes = item.pdfData || await pdfBytes(item.id);
@@ -160,6 +185,8 @@ export function setupPaper(back, returnText, save) {
     }
   }
 
+  $("paper-focus").onclick = () => setFocus(true);
+  $("paper-exit").onclick = () => setFocus(false);
   $("paper-back").onclick = back;
   $("paper-text").onclick = text;
   $("paper-prev").onclick = () => turn(session.page - 1);
@@ -170,7 +197,12 @@ export function setupPaper(back, returnText, save) {
   field.onchange = () => turn(field.valueAsNumber);
   field.onfocus = () => field.select();
   field.onkeydown = event => { if (event.key === "Enter") field.blur(); };
-  dialog.oncancel = event => { event.preventDefault(); if ($("ink-tools").hidden) text(); else $("ink-close").click(); };
+  dialog.oncancel = event => {
+    event.preventDefault();
+    if (session?.focused) setFocus(false);
+    else if (!$("ink-tools").hidden) $("ink-close").click();
+    else text();
+  };
   dialog.onkeydown = event => {
     if (event.target === field) return;
     if (["PageDown", "PageUp", "ArrowRight", "ArrowLeft"].includes(event.key)) {
@@ -182,11 +214,16 @@ export function setupPaper(back, returnText, save) {
   area.onclick = event => {
     if (!session || session.zoom !== 1 || !$("ink-tools").hidden || window.visualViewport?.scale > 1) return;
     const direction = tapDirection(area, event.clientX);
+    clearTimeout(centerTap);
     if (direction) turn(session.page + direction);
+    // Allow a second tap on the canvas to zoom without first hiding the controls.
+    else if (event.detail <= 1) centerTap = setTimeout(() => setFocus(!session.focused), 280);
   };
   canvas.ondblclick = event => {
-    if (session.zoom === 1 && tapDirection(area, event.clientX)) return;
+    clearTimeout(centerTap);
+    if (!session || (session.zoom === 1 && tapDirection(area, event.clientX))) return;
     const rect = canvas.getBoundingClientRect();
+    session.focused = false;
     zoom(session.zoom === 1 ? 3 : 1, [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height]);
   };
   let touch;
@@ -205,7 +242,9 @@ export function setupPaper(back, returnText, save) {
   }, { passive: false });
   new ResizeObserver(() => {
     clearTimeout(later);
-    if (session?.doc) later = setTimeout(() => { if (session?.doc) draw(center()); }, 100);
+    if (session?.doc && (areaWidth !== area.clientWidth || areaHeight !== area.clientHeight)) {
+      later = setTimeout(() => { if (session?.doc) draw(center()); }, 100);
+    }
   }).observe(area);
   return { open, position, close };
 }

@@ -191,7 +191,7 @@ async function volume(input, expected) {
   return {
     book: { id, title, source, author, kind, addedAt, openedAt, chapters: clean, coverIndex, hasArt: Boolean(count),
       hasPdf: Boolean(pdfData), pageMap,
-      position: { chapter, block, word, progress, image, within, original: original === true, pdfPage, zoom, start: typeof start === "boolean" ? start : undefined, quick: quick === true } },
+      position: { chapter, block, word, progress, image, within, original: original === true, pdfPage, pdfFocus: position.pdfFocus === true, zoom, start: typeof start === "boolean" ? start : undefined, quick: quick === true } },
     images, pdfData
   };
 }

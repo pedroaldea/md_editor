@@ -174,5 +174,13 @@ export function setupInk() {
     target.ready = true;
     undo.disabled = !paths.size;
   }
-  return { load, reset, close() { enable(false); reset(); } };
+  // The focus view may remove up to 10% of blank paper. Keep the whole
+  // sheet if any stroke intersects that border, including the marker radius.
+  function hasEdgeInk() {
+    for (const { points } of paths.keys()) {
+      if (points.some(n => n < 1200 || n > 8800)) return true;
+    }
+    return false;
+  }
+  return { load, reset, hasEdgeInk, close() { enable(false); reset(); } };
 }

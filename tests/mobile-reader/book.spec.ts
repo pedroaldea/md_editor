@@ -20,8 +20,8 @@ test("spread turns two leaves and keeps the selected word across folding, font c
   await read(page);
   await expect(page.locator("#page-number")).toHaveText(/^1 \/ /);
   await page.click("#reader [data-open-settings]");
-  await expect(page.locator("#spread")).not.toBeChecked();
-  await page.check("#spread");
+  await expect(page.getByRole("radio", {name:"Una página"})).toBeChecked();
+  await page.getByRole("radio", {name:"Doble"}).click();
   await page.click("#settings .wide");
   await expect(page.locator("#page-number")).toHaveText(/^1–2 \/ /);
   const words = () => page.locator("#content p").evaluate(p => {
@@ -65,7 +65,7 @@ test("spread turns two leaves and keeps the selected word across folding, font c
   expect(await quick(page)).toBe(word);
   await page.click("#reader [data-open-settings]");
   await page.click('[data-setting="bigger"]');
-  await page.uncheck("#spread");
+  await page.getByRole("radio", {name:"Una página"}).click();
   await page.click("#settings .wide");
   await expect(page.locator(".spread")).toHaveCount(0);
   await page.click("#back");
@@ -86,12 +86,12 @@ test("legacy automatic spreads stay off in PDF text until explicitly enabled for
   await expect(page.locator("html")).toHaveAttribute("data-theme","dark");
   await page.setViewportSize({width:951,height:585});
   await page.click("#reader [data-open-settings]");
-  const option = page.getByRole("checkbox", { name: "Doble página solo en horizontal" });
+  const option = page.getByRole("radio", { name: "Doble" });
   await expect(option).not.toBeChecked();
   await expect(page.locator("#size-value")).toHaveText("23px");
   await page.click('[data-setting="bigger"]');
   await expect(page.locator(".spread")).toHaveCount(0);
-  await page.check("#spread");
+  await page.getByRole("radio", {name:"Doble"}).click();
   await page.click("#settings .wide");
   await expect(page.locator(".spread")).toHaveCount(1);
   await page.setViewportSize({width:669,height:867});
