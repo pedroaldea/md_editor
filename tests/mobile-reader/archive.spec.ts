@@ -440,3 +440,70 @@ test("focus preserves edge ink, a full-bleed chart and the exit by center tap", 
   await colors(page);
   expect((await page.locator("#paper-canvas").boundingBox())!.x).toBeGreaterThanOrEqual(0);
 });
+
+test("Bio on the original PDF preserves the picture, fraction, ink and reading position", async ({ page }) => {
+  await openPage(page);
+  await page.setViewportSize({ width: 320, height: 560 });
+  await page.locator(input).setInputFiles("tests/fixtures/bio-waves.pdf");
+  await ready(page, 1);
+  const bio = page.locator("#paper-bio");
+  const canvas = page.locator("#paper-canvas");
+  const pixels = () => canvas.evaluate(async (el: HTMLCanvasElement) => {
+    // Fixture is 400 x 560 points. Hash every RGBA byte in each region.
+    const ctx = el.getContext("2d")!;
+    const hash = async (x: number, y: number, w: number, h: number) => {
+      const bytes = ctx.getImageData(x * el.width/400, y * el.height/560, w * el.width/400, h * el.height/560).data;
+      return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+    };
+    return {
+      prefix: await hash(24, 98, 26, 18), suffix: await hash(69, 98, 19, 18),
+      picture: await hash(20, 170, 360, 126), fraction: await hash(20, 392, 360, 80),
+      page: await hash(0, 0, 400, 560)
+    };
+  });
+  const original = await pixels();
+  await bio.click();
+  await ready(page, 1);
+  await expect(bio).toHaveAttribute("aria-pressed", "true");
+  const on = await pixels();
+  expect(on.prefix).not.toEqual(original.prefix);
+  expect(on.suffix).toEqual(original.suffix);
+  expect(on.picture).toEqual(original.picture);
+  expect(on.fraction).toEqual(original.fraction);
+  expect(await page.locator("#paper").evaluate(el => el.scrollWidth)).toBe(320);
+  await page.click("#ink-open");
+  await page.click("#ink-highlight");
+  const rect = (await canvas.boundingBox())!;
+  await page.mouse.click(rect.x + rect.width * .1, rect.y + rect.height * 108/560);
+  const mark = page.locator("#paper-ink path");
+  await expect(mark).toBeVisible();
+  const band = await mark.getAttribute("d");
+  await page.click("#ink-close");
+  await page.click("#paper-focus");
+  await expect(page.locator("#paper-heading")).toBeHidden();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#paper-page")).toHaveValue("2");
+  await page.keyboard.press("Escape");
+  await ready(page, 2);
+  await expect(bio).toBeHidden();
+  await page.click("#paper-prev");
+  await ready(page, 1);
+  await page.reload();
+  await ready(page, 1);
+  await expect(bio).toHaveAttribute("aria-pressed", "true");
+  expect(await pixels()).toEqual(on);
+  await expect(mark).toHaveAttribute("d", band!);
+  await bio.click();
+  await ready(page, 1);
+  expect(await pixels()).toEqual(original);
+  await page.click("#paper-text");
+  await page.click("#bionic-toggle");
+  await page.click("#pdf-open");
+  await ready(page, 1);
+  expect(await pixels()).toEqual(on);
+  await page.click("#paper-plus");
+  await ready(page, 1);
+  await bio.click();
+  await ready(page, 1);
+  await expect(page.locator("#paper-fit")).toHaveText("150%");
+});

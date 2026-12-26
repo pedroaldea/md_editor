@@ -1,6 +1,6 @@
 import { tapDirection } from "./pages.js";
 import { focusScale } from "./pdf-focus.js";
-import { textGuide } from "./pdf-lines.js";
+import { emphasizePage, prefixMask, textGuide } from "./pdf-lines.js";
 import { setupInk } from "./ink.js";
 import { pdfTask } from "./sources.js";
 import { pdfBytes } from "./library.js";
@@ -15,7 +15,7 @@ const status = $("paper-status");
 const zooms = [1, 1.5, 2, 2.5, 3, 4, 5, 6];
 const clamp = (x, max) => Math.min(max, Math.max(1, x));
 
-export function setupPaper(back, returnText, save) {
+export function setupPaper(back, returnText, save, bioSettings, toggleBio) {
   const ink = setupInk();
   let session;
   let rendering;
@@ -30,7 +30,8 @@ export function setupPaper(back, returnText, save) {
     $("paper-total").textContent = "/ " + count;
     $("paper-prev").disabled = page <= 1;
     $("paper-next").disabled = page >= count;
-    $("paper-text").hidden = !map[page - 1];
+    $("paper-bio").hidden = $("paper-text").hidden = !map[page - 1];
+    $("paper-bio").setAttribute("aria-pressed", String(Boolean(bioSettings())));
     $("paper-minus").disabled = zoom === 1;
     $("paper-plus").disabled = zoom === zooms.at(-1);
     $("paper-fit").textContent = Math.round(zoom * 100) + "%";
@@ -82,11 +83,21 @@ export function setupPaper(back, returnText, save) {
       const current = session;
       if (current.guidePage !== page) {
         current.guidePage = page;
-        // Defer measuring words until the pencil opens. Reuse across zoom levels.
-        let pending;
+        // Bio and the pencil share one lazy text extraction for this page only.
+        let text, guide, mask;
+        const read = () => text ??= pdfPage.getTextContent();
         current.getGuide = current.map[page - 1]
-          ? () => pending ??= pdfPage.getTextContent().then(content => textGuide(content, base)).catch(() => null)
+          ? () => guide ??= read().then(content => textGuide(content, base)).catch(() => null)
           : null;
+        current.getMask = bio => mask ??= read().then(content => prefixMask(content, base, bio)).catch(() => null);
+      }
+      const bio = bioSettings();
+      if (bio && current.getGuide) {
+        const mask = await current.getMask(bio);
+        if (ticket !== sequence) return;
+        try {
+          if (mask) emphasizePage(canvasContext, mask, viewport.scale / base.scale);
+        } catch { /* An unsupported text run must never hide the original sheet. */ }
       }
       await ink.load(current.id, page, current.getGuide);
       if (ticket !== sequence) return;
@@ -188,6 +199,10 @@ export function setupPaper(back, returnText, save) {
   $("paper-focus").onclick = () => setFocus(true);
   $("paper-exit").onclick = () => setFocus(false);
   $("paper-back").onclick = back;
+  $("paper-bio").onclick = () => {
+    toggleBio();
+    draw(center());
+  };
   $("paper-text").onclick = text;
   $("paper-prev").onclick = () => turn(session.page - 1);
   $("paper-next").onclick = () => turn(session.page + 1);

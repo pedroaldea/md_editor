@@ -4,7 +4,7 @@ const units = 10000;
 const normalized = n => Math.min(units, Math.max(0, Math.round(n * units)));
 const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 
-function wordsOnPage({ items, styles }, viewport) {
+function wordsOnPage({ items, styles }, viewport, bio) {
   const ctx = document.createElement("canvas").getContext("2d");
   const words = [];
   for (const item of items) {
@@ -28,7 +28,18 @@ function wordsOnPage({ items, styles }, viewport) {
     if (item.dir === "rtl") { parts.reverse(); advances.reverse(); }
     for (let i = 0; i < parts.length; i++) {
       const right = cursor + advances[i] * ratio;
-      if (parts[i].trim() && right > cursor) words.push({ left: cursor, right, baseline, top, height });
+      const part = parts[i];
+      if (part.trim() && right > cursor) {
+        const word = { left: cursor, right, baseline, top, height };
+        if (bio) {
+          word.math = /[\p{Sm}\p{No}^_]/u.test(part);
+          if (item.dir === "ltr" && /^\p{L}[\p{L}\p{M}]*[.,;:!?]?$/u.test(part)) {
+            const [piece] = globalThis.MdReaderCore.bionicParts(part, bio.bionicFixation, bio.bionicMinWord);
+            if (piece?.focus) word.prefix = ctx.measureText(piece.focus).width * ratio;
+          }
+        }
+        words.push(word);
+      }
       cursor = right;
     }
   }
@@ -55,6 +66,7 @@ function rowsOf(words) {
       }
       const previous = line.words.at(-1);
       if (previous && word.left - previous.right < .09 * word.height) {
+        if (word.math) previous.math = true;
         previous.right = Math.max(previous.right, word.right);
       } else line.words.push(word);
       line.right = Math.max(line.right, word.right);
@@ -63,6 +75,43 @@ function rowsOf(words) {
     }
   }
   return lines;
+}
+
+// Thicken the original ink only at the beginning of words in horizontal
+// prose. Never typeset a replacement page or guess the embedded font.
+// Work in backing pixels so zoom, the crop box and high-DPI screens agree.
+export function prefixMask(content, viewport, bio) {
+  const lines = rowsOf(wordsOnPage(content, viewport, bio));
+  const mask = new Path2D();
+  let count = 0, size = 0;
+  for (const { words } of lines) {
+    if (words.some(w => w.math)) continue;
+    const prose = words.filter(w => w.prefix);
+    // Avoid isolated symbols, short labels and stacked fraction components.
+    if (prose.length < 2) continue;
+    for (const word of prose) {
+      mask.rect(word.left, word.top, Math.min(word.prefix, word.right - word.left), word.height);
+      size += word.height;
+      count++;
+    }
+  }
+  return count ? { mask, height: size / count } : null;
+}
+
+// Measure once per page. Reuse the mask in PDF coordinates across zooms.
+export function emphasizePage(ctx, { mask, height }, scale) {
+  ctx.save();
+  try {
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clip(mask);
+    ctx.resetTransform();
+    ctx.globalCompositeOperation = "darken";
+    const weight = clamp(height * scale * .045, .4, 2);
+    ctx.globalAlpha = Math.min(1, weight);
+    ctx.drawImage(ctx.canvas, Math.max(1, weight), 0);
+  } finally {
+    ctx.restore();
+  }
 }
 
 export function textGuide(content, viewport) {
