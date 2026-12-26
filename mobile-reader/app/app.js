@@ -63,7 +63,7 @@ const saveSettings = (patch) => {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   applySettings();
   if (anchor) {
-    if (redraw) renderChapter(current.chapter, anchor);
+    if (redraw) refreshBionic(anchor);
     else returnTo(anchor);
     rememberSoon();
   }
@@ -641,7 +641,7 @@ const paper = setupPaper(goBack, spot => {
   renderChapter(spot.chapter, spot);
   content.focus({ preventScroll: true });
   savePosition();
-}, savePosition);
+}, savePosition, () => bionicOn ? settings : null, toggleBionic);
 $("#pdf-open").onclick = () => {
   if (!current.item.hasPdf) {
     alert("Esta lectura solo conserva texto. Abre el mismo PDF desde la biblioteca para recuperar la vista original.");
@@ -661,12 +661,26 @@ $("#next-chapter").addEventListener("click", () => {
 });
 
 const setBionicButton = () => $("#bionic-toggle").setAttribute("aria-pressed", String(bionicOn));
-$("#bionic-toggle").addEventListener("click", () => {
+function toggleBionic() {
   bionicOn = !bionicOn;
   localStorage.setItem(BIONIC_KEY, bionicOn ? "1" : "0");
   setBionicButton();
+}
+
+// Keep the loaded illustrations, math and block anchors in place. Only
+// replace the text runs and rebuild highlights that point into those runs.
+function refreshBionic(anchor) {
+  bionic.revertIn(content);
+  if (bionicOn) bionic.applyTo(content);
+  lookup.paint();
+  notes.paint().catch(() => {});
+  returnTo(anchor);
+}
+
+$("#bionic-toggle").addEventListener("click", () => {
   const anchor = bookmark();
-  renderChapter(current.chapter, anchor);
+  toggleBionic();
+  refreshBionic(anchor);
   rememberSoon();
 });
 

@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-function illustratedBook(dir: string) {
+function illustratedBook(dir: string, intro = "<h1>Inicio</h1><p>El puerto.</p>") {
   mkdirSync(dir + "/META-INF", { recursive: true });
   mkdirSync(dir + "/book/text", { recursive: true });
   writeFileSync(dir + "/mimetype", "application/epub+zip");
@@ -17,7 +17,7 @@ function illustratedBook(dir: string) {
     </manifest><spine><itemref idref="a"/><itemref idref="b"/><itemref idref="c"/></spine></package>`);
   copyFileSync("mobile-reader/app/icons/icon-512.png", dir + "/book/mi imagen.png");
   const chapter = (body: string) => `<html xmlns="http://www.w3.org/1999/xhtml"><body>${body}</body></html>`;
-  writeFileSync(dir + "/book/text/a.xhtml", chapter('<h1>Inicio</h1><p>El puerto.</p>'));
+  writeFileSync(dir + "/book/text/a.xhtml", chapter(intro));
   writeFileSync(dir + "/book/text/b.xhtml", chapter('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><title>Mapa</title><image xlink:href="../mi%20imagen.png"/></svg>'));
   const words = Array.from({length: 400}, (_, i) => `Escala${i} en la isla.`).join(" ");
   writeFileSync(dir + "/book/text/c.xhtml", chapter(`<h1>La travesía</h1><p>${words}</p>
@@ -145,4 +145,34 @@ test.describe("library", () => {
     await page.getByRole("button", { name: "Mapa" }).click();
     await expect.poll(() => page.locator("#content img").evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(512);
   });
+});
+
+test("Bio keeps EPUB illustrations and MathML live while changing prose", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const book = illustratedBook(info.outputPath("math"), `<p>Calculamos la velocidad de la ola.</p>
+    <p><math xmlns="http://www.w3.org/1998/Math/MathML"><mi>v</mi><mo>=</mo>
+      <mfrac><mtext>distancia</mtext><mtext>tiempo</mtext></mfrac></math></p>
+    <img alt="Mapa" src="../mi%20imagen.png"/>`);
+  await page.locator("#file-input").setInputFiles(book);
+  const image = page.locator("#content img");
+  const math = page.locator("#content math");
+  await expect(math.locator("mfrac")).toBeVisible();
+  await expect(image).toBeVisible();
+  const url = await image.getAttribute("src");
+  const formula = await math.innerHTML();
+  for (const active of [true, false, true]) {
+    await page.click("#bionic-toggle");
+    await expect(page.locator("#content p").first().locator("mdr-f").first()).toBeVisible({ visible: active });
+    expect(await math.innerHTML()).toBe(formula);
+    expect(await image.getAttribute("src")).toBe(url);
+    expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(512);
+  }
+  await image.click();
+  await expect(page.locator("#illustration img")).toBeVisible();
+  await page.click("#illustration button");
+  await page.reload();
+  await expect(page.locator("#bionic-toggle")).toHaveAttribute("aria-pressed", "true");
+  await expect(math.locator("mfrac")).toBeVisible();
+  await expect(image).toBeVisible();
 });

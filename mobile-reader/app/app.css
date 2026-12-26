@@ -845,7 +845,8 @@ dialog { overscroll-behavior: contain; }
 #paper header, #paper footer { display: flex; align-items: center; padding: 3px 4px; gap: 2px; min-width: 0; }
 #paper-title { padding-inline: 5px; flex: 1; min-width: 0; font-size: 15px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 #paper button { min-width: 42px; border: 0; padding: 0 6px; font-size: 24px; background: transparent; color: var(--link); }
-#paper #paper-text, #paper #paper-fit { font-size: 15px; font-weight: 600; }
+#paper #paper-bio[aria-pressed="true"] { color: var(--bg); background: var(--fg); }
+#paper #paper-bio, #paper #paper-text, #paper #paper-fit { font-size: 15px; font-weight: 600; }
 #paper-page { width: 52px; min-height: 38px; padding: 2px; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; appearance: textfield; }
 #paper-page::-webkit-inner-spin-button { appearance: none; }
 #paper-total { font-size: 14px; white-space: nowrap; color: var(--muted); }
