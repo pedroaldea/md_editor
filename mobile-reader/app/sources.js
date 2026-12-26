@@ -266,6 +266,7 @@ export async function fromEpub(buffer, fileName = "Libro") {
   const coverId = byLocalName(opf, "meta").find((el) => el.getAttribute("name") === "cover")?.getAttribute("content");
   const cover = manifest.get(coverId)?.href || byLocalName(opf, "item").find((el) =>
     el.getAttribute("properties")?.split(/\s+/u).includes("cover-image"))?.getAttribute("href");
+  let coverIndex = null;
   if (cover) {
     try {
       const path = resolvePath(base, cover);
@@ -273,9 +274,10 @@ export async function fromEpub(buffer, fileName = "Libro") {
         const img = await illustration(path, "Portada");
         if (img) chapters.unshift({ title: "Portada", html: img.outerHTML, imageOnly: true });
       }
+      coverIndex = paths.get(path) ?? null;
     } catch { /* optional cover */ }
   }
-  return { kind: "epub", title, author, source: fileName, chapters, images };
+  return { kind: "epub", title, author, source: fileName, chapters, images, coverIndex };
 }
 
 function rasterType(bytes) {

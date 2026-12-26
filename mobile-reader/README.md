@@ -10,15 +10,25 @@ Web instalable para leer artículos, libros y textos en el iPhone con lectura bi
 - **Lectura**: Bionic, lectura rápida desde la palabra visible o guardada, temas (Auto, Claro, Sepia, Tenue, Oscuro), tamaño y tipografía.
 - **Recientes**: guarda lo leído en el propio iPhone (IndexedDB) y vuelve al punto donde lo dejaste. Los archivos y el texto pegado en la app se procesan localmente. Los enlaces que pides descargar pasan por el Worker.
 
+## Biblioteca y estadísticas
+
+**Continúa leyendo** abre la última lectura guardada. El resto de los libros aparece debajo con su porcentaje. La biblioteca conserva hasta 60 lecturas en este navegador o instalación. Las portadas proceden del propio EPUB. Si una importación anterior conserva una primera página de imagen, el lector puede reutilizarla. Si no encuentra una cubierta, genera una con el título. Las miniaturas se crean bajo demanda en el dispositivo y se guardan en IndexedDB, separadas del texto y de las notas.
+
+En **Estadísticas** puedes cambiar de mes y consultar tiempo, palabras, ritmo medio y días activos. El gráfico muestra el tiempo diario relativo al día más activo de cada mes. Los datos empiezan a acumularse con esta versión. Los totales son estimaciones, las relecturas pueden sumar de nuevo y el último fragmento de un libro puede quedar sin registrar.
+
+El contador admite pasos hacia delante de al menos 15 palabras entre 5 y 240 segundos con un ritmo de 60 a 650 palabras por minuto. También suma intervalos de reproducción completados en Quick Read. Descarta los saltos del buscador, la vista continua y el tiempo en segundo plano. Guarda en localStorage totales diarios de segundos, palabras y palabras en Quick Read, sin texto ni identificadores de libros. El ritmo del mes divide las palabras totales entre el tiempo de ambas modalidades. Los totales se conservan al recargar, sin sincronización ni copia en el servidor.
+
 ## Temas de lectura
 
 Toca **Tema** en la biblioteca o en la barra superior del libro. Prueba **Claro**, **Sepia**, **Tenue** y **Oscuro** sobre la página actual. **Auto** sigue el aspecto del sistema. El cambio se guarda al elegirlo y se aplica también a la lectura rápida. Pulsa **Listo** para cerrar. En **Aa** tienes los mismos temas junto con la letra y la distribución de la página.
+
+En **Tema → Modo cama**, el fondo pasa a negro y el texto a un tono cálido. Al abrir el libro se ocultan las barras. Toca el tercio inferior del texto con cualquiera de las manos para avanzar y el lateral izquierdo por encima de esa zona para retroceder. Toca el centro o la zona superior central para recuperar los controles. Las imágenes se siguen ampliando al tocarlas. Desactiva el modo para volver a la paleta anterior o elige otro tema.
 
 ## Libro abierto y ritmo
 
 En **Aa → Páginas**, la doble página se activa por defecto cuando caben dos hojas (640 px útiles de ancho y 440 px de alto como mínimo). Cada gesto o pulsación avanza el par. Los capítulos empiezan en una hoja nueva. Desactiva **Doble página en pantalla ancha** para leer de una en una. La vista continua sigue disponible. El lector conserva la palabra de referencia al cambiar de tamaño, incluida la palabra elegida en lectura rápida. Si lees sin marcar nada, la referencia es el comienzo de la vista, no se detecta dónde miras.
 
-Debajo del título aparece el tiempo aproximado hasta el fin del capítulo. Empieza en 220 palabras por minuto y aprende del paso de página hacia delante. Descarta los saltos rápidos y las pausas largas. Solo guarda el promedio y el número de muestras en el dispositivo. En vista continua usa el avance de la barra y el ritmo ya aprendido. La velocidad de lectura rápida se ajusta por separado.
+Debajo del título aparece el tiempo aproximado hasta el fin del capítulo. Empieza en 220 palabras por minuto y aprende del paso de página hacia delante. Descarta los saltos rápidos y las pausas largas. El cálculo del tiempo restante usa un promedio y un número de muestras independientes de las estadísticas mensuales. En vista continua usa el avance de la barra y el ritmo ya aprendido. La velocidad de lectura rápida se ajusta por separado.
 
 ## Buscador y diccionario
 

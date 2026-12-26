@@ -3,9 +3,11 @@
 import { cleanHtml, fromFile, fromText, fromWebPage } from "./sources.js";
 import { capture, restore, leafBlocks, quickSession, chapterWeights } from "./position.js";
 import { layoutPages } from "./pages.js";
+import { setupStats, quickWord, flushStats } from "./stats.js";
 import { chapterClock, recordTurn, resetClock } from "./pace.js";
 import { setupLookup } from "./lookup.js";
 import { setupNotebook } from "./notebook.js";
+import { cover, resetShelf } from "./shelf.js";
 import * as library from "./library.js";
 
 const core = globalThis.MdReaderCore;
@@ -27,6 +29,7 @@ const status = $("#status");
 
 const normalize = (input) => ({
   ...core.normalizeSettings(input),
+  bed: input?.bed === true,
   spread: input?.spread !== false,
   flow: input?.flow === "scroll" ? "scroll" : "pages",
   spacing: [1.4, 1.6, 1.85].includes(input?.spacing) ? input.spacing : 1.6
@@ -50,7 +53,7 @@ document.head.append(themeStyle, bionicStyle);
 
 const saveSettings = (patch) => {
   // A palette preview never changes text geometry. Keep the current page or scroll offset intact.
-  const paletteOnly = patch.theme !== undefined && Object.keys(patch).length === 1;
+  const paletteOnly = Object.keys(patch).every(key => key === "theme" || key === "bed");
   const anchor = current && !paletteOnly && !quickRead.isOpen() ? bookmark() : null;
   const redraw = bionicOn && patch.bionicFixation !== undefined;
   settings = normalize({ ...settings, ...patch });
@@ -66,6 +69,8 @@ const saveSettings = (patch) => {
 function applySettings() {
   const rootElement = document.documentElement;
   rootElement.dataset.theme = settings.theme;
+  rootElement.toggleAttribute("data-bed", settings.bed);
+  $("#bed").checked = settings.bed;
   readerScreen.classList.toggle("paged", settings.flow === "pages");
   $("#spread").checked = settings.spread;
   $("#spread-row").hidden = settings.flow !== "pages";
@@ -87,7 +92,7 @@ function applySettings() {
 
   $("#size-value").textContent = `${settings.readerFontSize}px`;
   document.querySelectorAll("button[data-font]").forEach((button) => button.setAttribute("aria-checked", String(button.dataset.font === settings.readerFont)));
-  const activeTheme = core.THEMES[settings.theme]?.label || "Automático";
+  const activeTheme = settings.bed ? "Modo cama" : core.THEMES[settings.theme]?.label || "Automático";
   for (const button of document.querySelectorAll("[data-open-themes]")) {
     button.setAttribute("aria-label", `Tema actual, ${activeTheme}. Cambiar tema`);
   }
@@ -125,7 +130,7 @@ document.addEventListener("click", (event) => {
   else if (target.dataset.choice) saveSettings({ [target.dataset.choice]: Number(target.value) });
   else if (target.dataset.flow) saveSettings({ flow: target.dataset.flow });
   else if (target.dataset.font) saveSettings({ readerFont: target.dataset.font });
-  else if (target.dataset.themeOption) saveSettings({ theme: target.dataset.themeOption });
+  else if (target.dataset.themeOption) saveSettings({ theme: target.dataset.themeOption, bed: false });
 });
 $("#settings").addEventListener("keydown", (event) => {
   const group = event.target.closest('[role="radiogroup"]');
@@ -138,6 +143,16 @@ $("#settings").addEventListener("keydown", (event) => {
   next.focus();
 });
 
+let quietOnClose = false;
+$("#bed").addEventListener("change", event => {
+  quietOnClose = event.target.checked;
+  saveSettings({ bed: quietOnClose });
+});
+$("#settings").addEventListener("close", () => {
+  if (quietOnClose && settings.bed && current && !readerScreen.classList.contains("quiet")) toggleControls();
+  quietOnClose = false;
+});
+setupStats();
 $("#spread").addEventListener("change", (event) => saveSettings({ spread: event.target.checked }));
 $("#fixation").addEventListener("input", (event) => saveSettings({ bionicFixation: Number(event.target.value) }));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applySettings);
@@ -246,12 +261,29 @@ const host = (source) => {
   }
 };
 
+$("#link-open").onclick = () => {
+  const form = $("#link-form");
+  form.hidden = !form.hidden;
+  $("#link-open").setAttribute("aria-expanded", String(!form.hidden));
+  if (!form.hidden) $("#link-input").focus();
+};
+
 async function renderRecent() {
   const items = await library.list().catch(() => []);
   const list = $("#recent-list");
+  resetShelf();
+  const featured = $("#continue-list");
   list.replaceChildren();
+  featured.replaceChildren();
+  featured.hidden = items.length === 0;
+  home.classList.toggle("populated", !!items.length);
+  $("#link-form").hidden = items.length > 0;
+  $("#link-open").hidden = !items.length;
+  $("#link-open").setAttribute("aria-expanded", "false");
   $("#recent-empty").hidden = items.length > 0;
-  for (const item of items) {
+  $(".recent").hidden = items.length === 1;
+  $("#shelf-count").textContent = items.length > 1 ? String(items.length - 1) : "";
+  for (const [index, item] of items.entries()) {
     const row = document.createElement("li");
     const open = document.createElement("button");
     open.type = "button";
@@ -262,11 +294,21 @@ async function renderRecent() {
     const meta = document.createElement("span");
     meta.className = "recent-meta";
     const percent = Math.round((item.position?.progress || 0) * 100);
-    meta.textContent = [KIND_LABEL[item.kind] || "Lectura", item.author || host(item.source), `${percent} %`].filter(Boolean).join(" · ");
     const bar = document.createElement("span");
     bar.className = "recent-progress";
     bar.style.setProperty("--done", `${percent}%`);
-    open.append(title, meta, bar);
+    const details = document.createElement("span");
+    details.className = "book-details";
+    const kicker = document.createElement("span");
+    kicker.className = "book-kicker";
+    kicker.textContent = percent >= 100 ? "Última lectura" : "Continúa leyendo";
+    const progress = document.createElement("span");
+    progress.className = "book-progress";
+    progress.append(bar, `${percent} %`);
+    meta.textContent = [KIND_LABEL[item.kind] || "Lectura", item.author].filter(Boolean).join(" · ");
+    if (index === 0) details.append(kicker);
+    details.append(title, meta, progress);
+    open.append(cover(item), details);
     open.addEventListener("click", async () => {
       const full = await library.get(item.id);
       if (full) showReader(full);
@@ -281,7 +323,7 @@ async function renderRecent() {
       renderRecent();
     });
     row.append(open, remove);
-    list.append(row);
+    (index === 0 ? featured : list).append(row);
   }
 }
 
@@ -483,6 +525,7 @@ addEventListener("resize", () => {
 // synchronous checkpoint in this tab only. Never copy a book or its images.
 const RELOAD_KEY = "md-reader-reload";
 function suspend() {
+  flushStats();
   if (!current) return;
   current.quick?.pause();
   savePosition();
@@ -526,6 +569,7 @@ function showReader(item, resume = false) {
     }
   });
   content.focus({ preventScroll: true });
+  if (settings.bed && !resume) toggleControls();
   if (!resume) history.pushState({ reading: item.id }, "");
   history.scrollRestoration = "manual";
 }
@@ -601,8 +645,9 @@ function toggleControls() {
 }
 
 $("#quiet").addEventListener("click", toggleControls);
+$("#reveal").addEventListener("click", toggleControls);
 readerScreen.addEventListener("focusin", (event) => {
-  if (readerScreen.classList.contains("quiet") && event.target.closest("button")) toggleControls();
+  if (readerScreen.classList.contains("quiet") && event.target.closest("button:not(#reveal)")) toggleControls();
 });
 
 function openPage(index, learn = false) {
@@ -621,6 +666,7 @@ function turnPage(direction) {
     const page = current.page + direction * current.pages.step;
     if (page >= 0 && page < current.pages.count) openPage(page, direction > 0);
     else if (current.item.chapters[current.chapter + direction]) {
+      if (direction > 0) recordTurn(current.clock.total - current.clock.at(current.anchor));
       renderChapter(current.chapter + direction);
       if (direction < 0) openPage(current.pages.count - 1);
       savePosition();
@@ -674,10 +720,12 @@ windowEl.addEventListener("touchend", (event) => {
   turnPage(dx < 0 ? 1 : -1);
 }, { passive: false });
 
-windowEl.addEventListener("click", (event) => {
+readerScreen.addEventListener("click", (event) => {
+  if (!windowEl.contains(event.target) && !(settings.bed && event.target.closest(".page"))) return;
   if (event.target.closest("a, pre, table, summary, img") || !getSelection()?.isCollapsed || event.detail > 1) return;
   const x = (event.clientX - windowEl.getBoundingClientRect().left) / windowEl.clientWidth;
-  if (x < 0.22 || x > 0.78) turnPage(x < 0.22 ? -1 : 1);
+  if (settings.bed && event.clientY > innerHeight * 2 / 3) turnPage(1);
+  else if (x < 0.22 || x > 0.78) turnPage(x < 0.22 ? -1 : 1);
   else toggleControls();
 });
 
@@ -705,7 +753,9 @@ $("#quick-open").addEventListener("click", () => {
     title: item.title,
     settings,
     onSettingsChange: saveSettings,
+    onWord: quickWord,
     onClose: (index) => {
+      flushStats();
       if (current) current.width = innerWidth;
       if (!current || current.item !== item) return;
       current.quick = null;
@@ -716,6 +766,14 @@ $("#quick-open").addEventListener("click", () => {
       savePosition();
     }
   });
+  if (settings.bed) {
+    const overlay = player.host.shadowRoot.querySelector(".overlay");
+    const palette = getComputedStyle(document.documentElement);
+    overlay.style.colorScheme = "dark";
+    for (const key of ["--bg", "--fg", "--muted", "--line", "--panel", "--accent", "--link", "--code", "--mark"]) {
+      overlay.style.setProperty(key, palette.getPropertyValue(key));
+    }
+  }
   current.quick = { ...player, locate: session.locate };
 });
 
