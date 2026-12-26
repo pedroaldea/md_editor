@@ -137,3 +137,30 @@ test("monthly totals count plausible turns and playback only, persisting across 
   await page.click("#month-next");
   await expect(page.locator("#stats-days")).toHaveText("1");
 });
+
+test("one tap turns from either margin and focus has a visible exit without covering the text", async ({ page, browserName }) => {
+  await openText(page);
+  const tap = (x: number) => browserName === "webkit" ? page.touchscreen.tap(x, 280) : page.mouse.click(x, 280);
+  await tap(375);
+  await expect(page.locator("#page-number")).toHaveText(/^2 \/ /);
+  await tap(6);
+  await expect(page.locator("#page-number")).toHaveText(/^1 \/ /);
+  await tap(191);
+  const exit = page.getByRole("button", { name: /Salir del modo foco/ });
+  await expect(exit).toBeVisible();
+  await expect(exit).toHaveCSS("opacity","1");
+  const rect = (await exit.boundingBox())!;
+  expect(rect.y + rect.height).toBeLessThanOrEqual((await page.locator("#content").boundingBox())!.y);
+  await tap(287);
+  await expect(page.locator("#page-number")).toHaveText(/^2 \/ /);
+  await exit.click();
+  await expect(page.locator("#quick-open")).toBeVisible();
+  await page.click("#quick-open");
+  expect(await page.locator(".overlay .word").innerText()).not.toBe("Ruta0");
+  await page.click("[data-action=close]");
+  await page.click("#quiet");
+  await expect(exit).toBeVisible();
+  await tap(191);
+  await expect(exit).toBeHidden();
+  await expect(page.locator("#reader [data-open-settings]")).toBeVisible();
+});

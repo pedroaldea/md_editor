@@ -81,3 +81,36 @@ test("clipboard sharing picks up the URL and reopens the same saved article", as
   await expect(page.locator(".recent-item")).toHaveCount(1);
   expect(requests).toEqual([url, url]);
 });
+
+test("the Shortcut takes priority over an open book and keeps URL parameters intact", async ({ page }) => {
+  const article = "https://diario.example/archivo?q=sol+mar&id=3%26v#nota";
+  const pdf = "https://diario.example/doc.pdf?ref=uno%2Bdos&v=2";
+  const requested: (string | null)[] = [];
+  await page.route("**/api/fetch?*", route => {
+    const url = new URL(route.request().url()).searchParams.get("url");
+    requested.push(url);
+    if (url === pdf) return route.fulfill({ path: "tests/fixtures/operations-synthetic.pdf", contentType: "application/pdf" });
+    return route.fulfill({ json: { url, contentType: "text/html",
+      body: `<article><h1>Las mareas</h1><p>${"Volvemos al puerto al amanecer. ".repeat(160)}</p></article>` } });
+  });
+  await page.setViewportSize({width:669, height:867});
+  await page.goto("/");
+  await page.locator("#file-input").setInputFiles("tests/fixtures/las-cartas.epub");
+  await page.click("#next-page");
+  const saved = await page.innerText("#page-number");
+  // A shortcut built with the raw URL variable instead of the encoding action.
+  await page.goto("/?url=" + article);
+  await expect(page.locator("#reader-title")).toHaveText("Las mareas");
+  await expect(page.locator("#page-number")).toHaveText(/^1 \/ /);
+  expect(requested).toEqual([article]);
+  expect(new URL(page.url()).hash).toBe("");
+  // Some shortcuts encode an already-encoded URL. Never decode the inner query.
+  await page.goto("/?url=" + encodeURIComponent(encodeURIComponent(pdf)));
+  await expect(page.locator("#paper-canvas")).toBeVisible();
+  expect(requested).toEqual([article, pdf]);
+  await page.click("#paper-text");
+  await expect(page.locator("#page-number")).toHaveText(/^1 \/ /);
+  await page.click("#back");
+  await page.locator(".recent-item").filter({hasText:"Las cartas"}).click();
+  await expect(page.locator("#page-number")).toHaveText(saved);
+});

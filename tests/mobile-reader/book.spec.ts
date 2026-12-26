@@ -16,8 +16,13 @@ const quick = async (page: Page) => {
 };
 
 test("spread turns two leaves and keeps the selected word across folding, font changes and reopening", async ({page}) => {
-  await page.setViewportSize({width:669,height:867});
+  await page.setViewportSize({width:951,height:585});
   await read(page);
+  await expect(page.locator("#page-number")).toHaveText(/^1 \/ /);
+  await page.click("#reader [data-open-settings]");
+  await expect(page.locator("#spread")).not.toBeChecked();
+  await page.check("#spread");
+  await page.click("#settings .wide");
   await expect(page.locator("#page-number")).toHaveText(/^1–2 \/ /);
   const words = () => page.locator("#content p").evaluate(p => {
     const rect = document.querySelector(".page-window")!.getBoundingClientRect();
@@ -46,10 +51,18 @@ test("spread turns two leaves and keeps the selected word across folding, font c
   const word = "Viaje" + next[offset][0];
   await expect(page.locator(".overlay .word")).toHaveText(word);
   await page.click("[data-action=close]");
+  await page.setViewportSize({width:669,height:867});
+  await expect(page.locator(".spread")).toHaveCount(0);
+  expect(await quick(page)).toBe(word);
+  await page.reload();
+  await expect(page.locator("#content p")).toBeVisible();
+  await expect(page.locator(".spread")).toHaveCount(0);
   await page.setViewportSize({width:382,height:580});
   await expect(page.locator(".spread")).toHaveCount(0);
   expect(await quick(page)).toBe(word);
   await page.setViewportSize({width:951,height:585});
+  await expect(page.locator(".spread")).toHaveCount(1);
+  expect(await quick(page)).toBe(word);
   await page.click("#reader [data-open-settings]");
   await page.click('[data-setting="bigger"]');
   await page.uncheck("#spread");
@@ -60,6 +73,31 @@ test("spread turns two leaves and keeps the selected word across folding, font c
   await page.click(".recent-item");
   await expect(page.locator(".spread")).toHaveCount(0);
   expect(await quick(page)).toBe(word);
+});
+
+test("legacy automatic spreads stay off in PDF text until explicitly enabled for landscape", async ({page}) => {
+  await page.setViewportSize({width:669,height:867});
+  await page.addInitScript(() => localStorage.setItem("md-reader-settings",
+    JSON.stringify({ spread:true, theme:"dark", readerFontSize:23 })));
+  await page.goto("/");
+  await page.locator("#file-input").setInputFiles("tests/fixtures/operations-synthetic.pdf");
+  await page.click("#paper-text");
+  await expect(page.locator("#page-number")).toHaveText(/^1 \/ /);
+  await expect(page.locator("html")).toHaveAttribute("data-theme","dark");
+  await page.setViewportSize({width:951,height:585});
+  await page.click("#reader [data-open-settings]");
+  const option = page.getByRole("checkbox", { name: "Doble página solo en horizontal" });
+  await expect(option).not.toBeChecked();
+  await expect(page.locator("#size-value")).toHaveText("23px");
+  await page.click('[data-setting="bigger"]');
+  await expect(page.locator(".spread")).toHaveCount(0);
+  await page.check("#spread");
+  await page.click("#settings .wide");
+  await expect(page.locator(".spread")).toHaveCount(1);
+  await page.setViewportSize({width:669,height:867});
+  await expect(page.locator(".spread")).toHaveCount(0);
+  await page.setViewportSize({width:594,height:368});
+  await expect(page.locator(".spread")).toHaveCount(0);
 });
 
 test("pace learns from a normal turn, ignoring skims and backwards turns", async ({page}) => {

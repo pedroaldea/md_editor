@@ -331,3 +331,34 @@ test("word highlights follow three rows of one column, survive zoom, reload and 
     await expect(target.locator("#paper-ink path")).toHaveAttribute("d", d);
   } finally { await target.close(); }
 });
+
+test("PDF margin taps turn only at fit zoom with the pen closed, and reimport opens the original", async ({ page, browserName }) => {
+  await openPage(page);
+  await page.locator(input).setInputFiles(report);
+  await ready(page, 1);
+  const tap = (x: number) => browserName === "webkit" ? page.touchscreen.tap(x, 270) : page.mouse.click(x, 270);
+  await tap(372);
+  await ready(page, 2);
+  await tap(10);
+  await ready(page, 1);
+  await page.click("#ink-open");
+  await tap(308);
+  await expect(page.locator("#paper-ink polyline")).toHaveCount(1);
+  await ready(page, 1);
+  await page.click("#ink-close");
+  await page.dblclick("#paper-canvas");
+  await expect(page.locator("#paper-fit")).toHaveText("300%");
+  await ready(page, 1);
+  await tap(305);
+  await ready(page, 1);
+  await page.click("#paper-fit");
+  await ready(page, 1);
+  await page.click("#paper-text");
+  await expect(page.locator("#pdf-open")).toBeVisible();
+  await page.click("#back");
+  await page.locator(input).setInputFiles(report);
+  await ready(page, 1);
+  await expect(page.locator("#paper-ink polyline")).toHaveCount(1);
+  await page.click("#paper-back");
+  await expect(page.locator(".recent-item")).toHaveCount(1);
+});

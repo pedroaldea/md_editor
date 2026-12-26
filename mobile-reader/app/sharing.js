@@ -1,3 +1,20 @@
+export function shortcutInput({ search, hash }) {
+  // A raw Shortcut URL has a second literal '?' before the first separator.
+  // Keep nested '+', '&' and '#' intact. Never append a separate share message.
+  const params = new URLSearchParams(search);
+  if (/^\?url=https?:\/\/[^?&]+\?/iu.test(search) && !params.has("text")) {
+    return search.slice("?url=".length) + hash;
+  }
+  const url = params.get("url")?.trim();
+  const text = params.get("text")?.trim() || "";
+  const value = url || text;
+  // Only unwrap a second encoding when the protocol itself is still escaped.
+  if (/^https?%3a%2f%2f/iu.test(value)) {
+    try { return decodeURIComponent(value); } catch { return value; }
+  }
+  return value;
+}
+
 // Shortcuts, clipboard content and Web Share Target may include prose around
 // the link. Do not decode a URL twice or discard a balanced path suffix.
 export function sharedUrl(input) {

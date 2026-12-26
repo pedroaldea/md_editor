@@ -1,3 +1,4 @@
+import { tapDirection } from "./pages.js";
 import { textGuide } from "./pdf-lines.js";
 import { setupInk } from "./ink.js";
 import { pdfTask } from "./sources.js";
@@ -178,7 +179,13 @@ export function setupPaper(back, returnText, save) {
       turn(session.page + (["PageDown", "ArrowRight"].includes(event.key) ? 1 : -1));
     }
   };
+  area.onclick = event => {
+    if (!session || session.zoom !== 1 || !$("ink-tools").hidden || window.visualViewport?.scale > 1) return;
+    const direction = tapDirection(area, event.clientX);
+    if (direction) turn(session.page + direction);
+  };
   canvas.ondblclick = event => {
+    if (session.zoom === 1 && tapDirection(area, event.clientX)) return;
     const rect = canvas.getBoundingClientRect();
     zoom(session.zoom === 1 ? 3 : 1, [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height]);
   };
@@ -191,8 +198,11 @@ export function setupPaper(back, returnText, save) {
     const dx = e.changedTouches[0].clientX - touch.clientX;
     const dy = e.changedTouches[0].clientY - touch.clientY;
     touch = null;
-    if (Math.abs(dx) > Math.max(44, Math.abs(dy) * 1.5)) turn(session.page + (dx < 0 ? 1 : -1));
-  }, { passive: true });
+    if (Math.abs(dx) > Math.max(44, Math.abs(dy) * 1.5)) {
+      event.preventDefault();
+      turn(session.page + (dx < 0 ? 1 : -1));
+    }
+  }, { passive: false });
   new ResizeObserver(() => {
     clearTimeout(later);
     if (session?.doc) later = setTimeout(() => { if (session?.doc) draw(center()); }, 100);

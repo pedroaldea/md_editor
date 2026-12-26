@@ -322,7 +322,7 @@ textarea {
 
 #quick-open svg { margin-right: 6px; }
 
-.quiet .reader-bar { transform: translateY(calc(-100% + var(--safe-top))); }
+.quiet .reader-bar { transform: translateY(calc(-100% + var(--safe-top) + 38px)); }
 .quiet .reader-dock { transform: translateY(calc(100% - var(--safe-bottom))); }
 .quiet :is(.reader-bar, .reader-dock) > * { opacity: 0; }
 .quiet :is(.reader-bar, .reader-dock) { border-color: transparent; pointer-events: none; }
@@ -666,7 +666,7 @@ dialog { overscroll-behavior: contain; }
 .paged .place { text-align: center; font-variant-numeric: tabular-nums; line-height: 1.25; }
 .paged #page-number { display: block; font-size: 13px; font-weight: 600; }
 .paged #percent { padding: 0; font-size: 12px; }
-#reader.paged.quiet { grid-template-rows: var(--safe-top) minmax(0, 1fr) var(--safe-bottom); }
+#reader.paged.quiet { grid-template-rows: calc(var(--safe-top) + 36px) minmax(0, 1fr) var(--safe-bottom); }
 .paged.quiet :is(.reader-dock, .reader-bar) { visibility: hidden; overflow: hidden; padding: 0; }
 @media (max-width: 360px) {
   .paged #quick-open span { display: none; }
@@ -805,14 +805,20 @@ dialog { overscroll-behavior: contain; }
 
 #reveal { display: none; }
 .quiet #reveal {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   position: fixed;
-  inset: var(--safe-top) 30% auto;
-  z-index: 4;
-  min-height: 32px;
-  opacity: 0;
+  top: var(--safe-top);
+  right: calc(var(--safe-right) + 8px);
+  z-index: 6;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  touch-action: manipulation;
 }
-.quiet #reveal:focus-visible { opacity: 1; }
+.quiet #reveal svg { width: 16px; height: 16px; }
+.paged .page { touch-action: manipulation; }
 
 /* Original papers retain their own colors in every theme. */
 #paper[open] {

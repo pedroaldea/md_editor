@@ -2,10 +2,10 @@
 // emphasis or word-by-word Quick Read, and come back where you left off.
 import { setupPaper } from "./paper.js";
 import { setupArchive } from "./archive.js";
-import { articleHeading, setupShare, sharedUrl, sourceLink } from "./sharing.js";
+import { articleHeading, setupShare, sharedUrl, shortcutInput, sourceLink } from "./sharing.js";
 import { cleanHtml, fromFile, fromText, fromWebPage, fromPdf } from "./sources.js";
 import { capture, restore, leafBlocks, quickSession, chapterWeights } from "./position.js";
-import { layoutPages } from "./pages.js";
+import { layoutPages, tapDirection } from "./pages.js";
 import { setupStats, quickWord, flushStats } from "./stats.js";
 import { chapterClock, recordTurn, resetClock, reloadPace } from "./pace.js";
 import { setupLookup } from "./lookup.js";
@@ -32,7 +32,8 @@ const status = $("#status");
 const normalize = (input) => ({
   ...core.normalizeSettings(input),
   bed: input?.bed === true,
-  spread: input?.spread !== false,
+  // Older versions saved spread: true even when the reader never opted in.
+  landscapeSpread: input?.landscapeSpread === true,
   flow: input?.flow === "scroll" ? "scroll" : "pages",
   spacing: [1.4, 1.6, 1.85].includes(input?.spacing) ? input.spacing : 1.6
 });
@@ -74,7 +75,7 @@ function applySettings() {
   rootElement.toggleAttribute("data-bed", settings.bed);
   $("#bed").checked = settings.bed;
   readerScreen.classList.toggle("paged", settings.flow === "pages");
-  $("#spread").checked = settings.spread;
+  $("#spread").checked = settings.landscapeSpread;
   $("#spread-row").hidden = settings.flow !== "pages";
   for (const button of document.querySelectorAll("[data-flow]")) {
     button.setAttribute("aria-checked", String(button.dataset.flow === settings.flow));
@@ -162,7 +163,7 @@ setupArchive(normalize, async () => {
   applySettings();
   await renderRecent();
 });
-$("#spread").addEventListener("change", (event) => saveSettings({ spread: event.target.checked }));
+$("#spread").addEventListener("change", (event) => saveSettings({ landscapeSpread: event.target.checked }));
 $("#fixation").addEventListener("input", (event) => saveSettings({ bionicFixation: Number(event.target.value) }));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applySettings);
 
@@ -193,6 +194,8 @@ const busy = async (message, task) => {
 async function openItem(item) {
   const id = library.itemId(item);
   const saved = await library.save({ ...item, id });
+  // A fresh file or shared PDF opens as paper. Reload and Recents keep the chosen view.
+  if (saved.hasPdf) saved.position = { ...saved.position, original: true };
   showReader(saved);
 }
 
@@ -407,7 +410,8 @@ function returnTo(anchor) {
   if (settings.flow === "pages") {
     window.scrollTo(0, 0);
     // Base this on usable space, including safe areas, rather than a device name.
-    const spread = settings.spread && readerScreen.clientWidth >= 640 && readerScreen.clientHeight >= 440;
+    const { clientWidth, clientHeight } = readerScreen;
+    const spread = settings.landscapeSpread && clientWidth > clientHeight && clientWidth >= 640 && clientHeight >= 440;
     readerScreen.classList.toggle("book", spread);
     current.pages = layoutPages(content, spread);
     current.page = current.pages.restore(current.blocks, anchor);
@@ -690,10 +694,12 @@ $("#toc-open").addEventListener("click", () => {
 
 function toggleControls() {
   const anchor = bookmark();
+  const focus = document.activeElement;
   const quiet = readerScreen.classList.toggle("quiet");
   returnTo(anchor);
   $("#quiet").setAttribute("aria-pressed", String(quiet));
-  if (quiet) content.focus({ preventScroll: true });
+  if (quiet) (focus === $("#quiet") ? $("#reveal") : content).focus({ preventScroll: true });
+  else if (focus === $("#reveal")) $("#quiet").focus({ preventScroll: true });
 }
 
 $("#quiet").addEventListener("click", toggleControls);
@@ -773,11 +779,12 @@ windowEl.addEventListener("touchend", (event) => {
 }, { passive: false });
 
 readerScreen.addEventListener("click", (event) => {
-  if (!windowEl.contains(event.target) && !(settings.bed && event.target.closest(".page"))) return;
+  if (!event.target.closest(".page") && !(current?.pages && event.target === readerScreen)) return;
+  if (window.visualViewport?.scale > 1) return;
   if (event.target.closest("a, pre, table, summary, img") || !getSelection()?.isCollapsed || event.detail > 1) return;
-  const x = (event.clientX - windowEl.getBoundingClientRect().left) / windowEl.clientWidth;
+  const direction = tapDirection(readerScreen, event.clientX);
   if (settings.bed && event.clientY > innerHeight * 2 / 3) turnPage(1);
-  else if (x < 0.22 || x > 0.78) turnPage(x < 0.22 ? -1 : 1);
+  else if (direction) turnPage(direction);
   else toggleControls();
 });
 
@@ -840,10 +847,13 @@ async function start() {
   }
   // Links shared from Chrome through the iOS Shortcut arrive as ?url=… (or ?text=…).
   const checkpoint = takeCheckpoint();
-  const params = new URLSearchParams(location.search);
-  const shared = params.get("url")?.trim() || params.get("text")?.trim() || "";
+  const shared = shortcutInput(location);
   if (shared) {
     history.replaceState(null, "", location.pathname);
+    // A Shortcut can navigate away before the previous tab's debounced save.
+    if (typeof checkpoint?.id === "string" && Number.isInteger(checkpoint.position?.chapter)) {
+      await library.savePosition(checkpoint.id, checkpoint.position).catch(() => {});
+    }
     const match = sharedUrl(shared);
     if (match) readLink(match);
     else busy("Preparando el texto…", () => openItem(fromText(shared)));
