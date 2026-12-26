@@ -26,7 +26,9 @@ Elige un mes y abre **Marcar libros terminados**. Marca o desmarca cada lectura 
 
 ## PDF original y dibujo
 
-Al abrir un PDF nuevo verás la página original con su maquetación y colores. Pasa páginas con las flechas, introduce el número o desliza en horizontal al 100 %. Toca dos veces una zona para ampliarla o usa **−** y **+** hasta el 600 %. Toca el porcentaje para volver a la página completa. Se guarda la página y el zoom. Al recargar se vuelve a encuadrar la página.
+Al abrir un PDF desde Archivos o un enlace verás la página original con su maquetación y colores, aunque antes lo hubieras leído como texto. Al reabrirlo desde la biblioteca o al recargar, se mantiene la vista elegida. Con la hoja al 100 % y el lápiz cerrado, toca el lado derecho para avanzar o el izquierdo para retroceder. También puedes usar las flechas, introducir el número o deslizar en horizontal. Toca dos veces el centro para ampliar o usa **−** y **+** hasta el 600 %. Toca el porcentaje para volver a la página completa. Se guarda la página y el zoom. Al recargar se vuelve a encuadrar la página.
+
+Para subrayar una frase en la hoja original, pulsa **Lápiz → Aa** y arrastra desde la primera palabra hasta la última. También puedes hacerlo hacia atrás o tocar una palabra suelta. Se dibuja una franja recta por renglón y **Deshacer** quita el gesto entero. El lector estima los límites de las palabras a partir del texto horizontal que detecta PDF.js. En tipografías especiales y columnas muy próximas el ajuste puede ser impreciso. En un escaneo sin texto, Aa queda desactivado y sigue disponible el rotulador libre.
 
 Pulsa el **lápiz** y dibuja con el dedo o el ratón. Hay tres tintas, rotulador amarillo y deshacer en la página actual. Pulsa **Listo** para volver a mover la página. Los trazos se guardan por separado en IndexedDB, vinculados a la lectura y a la página. La app conserva los trazos al quitar una lectura, como hace con las notas. Si cambias de edición con el mismo título y archivo, podrían quedar desplazados. El PDF original permanece intacto. Los dibujos se recuperan con la copia completa, no con la exportación del cuaderno.
 
@@ -50,7 +52,7 @@ En **Tema → Modo cama**, el fondo pasa a negro y el texto a un tono cálido. A
 
 ## Libro abierto y ritmo
 
-En **Aa → Páginas**, la doble página se activa por defecto cuando caben dos hojas (640 px útiles de ancho y 440 px de alto como mínimo). Cada gesto o pulsación avanza el par. Los capítulos empiezan en una hoja nueva. Desactiva **Doble página en pantalla ancha** para leer de una en una. La vista continua sigue disponible. El lector conserva la palabra de referencia al cambiar de tamaño, incluida la palabra elegida en lectura rápida. Si lees sin marcar nada, la referencia es el comienzo de la vista, no se detecta dónde miras.
+Por defecto se muestra una sola página en ambas orientaciones. Activa **Aa → Páginas → Doble página solo en horizontal** para ver dos hojas cuando haya espacio (640 px útiles de ancho y 440 px de alto como mínimo). La elección se guarda para futuras lecturas. Al girar a vertical siempre verás una sola página. La aplicación anterior guardaba la doble página como valor predeterminado incluso al cambiar solo el tema, así que hay que activarla una vez tras actualizar si quieres usarla. En doble página, cada gesto o pulsación avanza el par. Los capítulos empiezan en una hoja nueva. La vista continua sigue disponible. El lector conserva la palabra de referencia al cambiar de tamaño, incluida la palabra elegida en lectura rápida. Si lees sin marcar nada, la referencia es el comienzo de la vista, no se detecta dónde miras.
 
 Debajo del título aparece el tiempo aproximado hasta el fin del capítulo. Empieza en 220 palabras por minuto y aprende del paso de página hacia delante. Descarta los saltos rápidos y las pausas largas. El cálculo del tiempo restante usa un promedio y un número de muestras independientes de las estadísticas mensuales. En vista continua usa el avance de la barra y el ritmo ya aprendido. La velocidad de lectura rápida se ajusta por separado.
 
@@ -100,7 +102,13 @@ En la app **Atajos**:
 4. Añade la acción **URL** con: `https://md-reader.pedro-aldea.workers.dev/?url=` seguido de la variable *URL codificada*.
 5. Añade la acción **Abrir URL**.
 
-Uso: en un artículo en Chrome → Compartir → **Leer en Md Reader**. La primera vez en cada web Chrome puede pedir permiso.
+Desde Chrome o Safari, abre el artículo o el enlace público al PDF y pulsa **Compartir → Leer en Md Reader**. La primera vez Chrome puede pedir permiso. Mantén la acción **Codificar URL** para conservar consultas y fragmentos. La app también reconoce una URL codificada dos veces o una consulta sin codificar. Al recibir un enlace, lo abre antes de intentar reanudar la lectura anterior.
+
+También puedes pegar un mensaje que contenga un enlace. En navegadores compatibles, la PWA instalada admite recibir enlaces mediante Web Share Target. En el iPhone conserva el Atajo. Para texto privado usa **Pegar texto** dentro de la app, ya que el texto compartido mediante URL puede llegar al servidor.
+
+Los enlaces públicos a PDF de hasta 6 MiB servidos como `application/pdf` se abren en el visor original. Si pesan más, ábrelos desde Archivos (hasta 64 MiB). Si la descarga falla, puedes corregir el enlace y volver a intentarlo o pulsar **Abrir original**. Para enviar un artículo o PDF abierto desde la web, pulsa **Compartir enlace original**. La app comparte el enlace, con su consulta, y el título. Los trazos y notas quedan en tu biblioteca. Si el navegador no ofrece la hoja de compartir, puedes copiar la dirección.
+
+[Capturas y pruebas de subrayado y enlaces](../docs/mobile-reader/lines/README.md)
 
 ## Desarrollo
 
@@ -122,9 +130,9 @@ Las pruebas de navegador usan WebKit a tamaño iPhone 15 y pantalla desplegada, 
 
 ## Leer un libro
 
-- La vista predeterminada es **Páginas**. Usa las flechas inferiores, desliza en horizontal, toca los laterales del texto o usa el teclado. Al llegar al extremo del capítulo, otro toque cambia de capítulo. La barra inferior indica la página dentro del capítulo y el porcentaje del libro. Las páginas se recalculan al girar y cambiar la letra. **Aa → Continua** recupera el desplazamiento vertical.
+- La vista predeterminada es **Páginas**. Toca una vez a la derecha para avanzar o a la izquierda para retroceder, incluso en los márgenes. También puedes usar las flechas inferiores, deslizar en horizontal o usar el teclado. Al llegar al extremo del capítulo, otro toque cambia de capítulo. La barra inferior indica la página dentro del capítulo y el porcentaje del libro. Las páginas se recalculan al girar y cambiar la letra. **Aa → Continua** recupera el desplazamiento vertical.
 - Toca una ilustración para ampliarla. Las importaciones antiguas guardaron solo el texto. Para recuperar las imágenes, usa **Abrir libro o archivo** con el mismo EPUB original y el mismo nombre. Se actualiza la entrada de Recientes y se conserva la posición aunque aparezcan secciones nuevas con imágenes. No borres la entrada anterior.
-- Toca el centro del texto o el botón de ampliar para esconder las barras. Vuelve a tocar el centro o pulsa Escape para recuperarlas. Los enlaces, tablas, bloques de código y selecciones conservan sus gestos.
+- Toca el centro del texto o el botón de ampliar para esconder las barras. Para recuperarlas pulsa **Salir del modo foco** arriba a la derecha, vuelve a tocar el centro o pulsa Escape. Los enlaces, tablas, bloques de código y selecciones conservan sus gestos.
 - Abre **Aa** para elegir Literata o Sans, tamaño, márgenes, interlineado y tema. Literata latina normal y cursiva se sirve desde la propia app con su licencia OFL. Otros alfabetos usan fuentes del sistema.
 - El índice resalta el capítulo actual. El porcentaje estima el avance por la longitud de texto de cada capítulo y el desplazamiento dentro de él. El marcador usa capítulo, bloque y palabra. Las posiciones antiguas sin palabra siguen abriendo en su bloque.
 - **Rápida** parte de la palabra guardada o de la primera línea visible. Toca la palabra para iniciar o pausar y usa los controles de ppm para ajustar la velocidad. El total y la duración se completan al preparar el resto de capítulos. Al cerrar, el lector vuelve a la misma palabra y la marca si el navegador admite CSS Highlights. La reproducción se pausa al ocultar la página.

@@ -259,3 +259,106 @@ test("pen and marker stay attached to their PDF page through zoom, rotation and 
     await expect(target.locator("#paper-ink polyline").first()).toHaveAttribute("points",points);
   } finally { await target.close(); }
 });
+
+test("word highlights follow three rows of one column, survive zoom, reload and backup", async ({ page, browser, browserName }, info) => {
+  await openPage(page);
+  await page.locator(input).setInputFiles("tests/fixtures/reading-columns.pdf");
+  await ready(page, 1);
+  await expect(page.locator("#paper-share")).toBeHidden();
+  await page.click("#ink-open");
+  await page.click("#ink-highlight");
+  const layer = page.locator("#paper-ink");
+  const bands = layer.locator("path");
+  const rect = (await layer.boundingBox())!;
+  const points = [[73,253], [160,251], [236,257], [180,276], [145,300]]
+    .map(([x,y]) => ({ x: rect.x + x * rect.width / 600, y: rect.y + y * rect.height / 760 }));
+  async function drag(path: typeof points) {
+    if (browserName === "chromium") {
+      const dev = await page.context().newCDPSession(page);
+      await dev.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+      await dev.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [path[0]] });
+      for (const point of path.slice(1)) await dev.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point] });
+      await dev.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await dev.detach();
+    } else {
+      await page.mouse.move(path[0].x, path[0].y);
+      await page.mouse.down();
+      for (const point of path.slice(1)) await page.mouse.move(point.x, point.y, { steps: 4 });
+      await page.mouse.up();
+    }
+  }
+  await drag(points);
+  await expect(bands).toHaveCount(1);
+  const d = (await bands.getAttribute("d"))!;
+  const rows = [...d.matchAll(/M(\d+) (\d+)H(\d+)V(\d+)H(\d+)Z/g)].map(match => match.slice(1).map(Number));
+  expect(rows).toHaveLength(3);
+  rows.forEach(([left, top, right, bottom, back], i) => {
+    expect(back).toBe(left);
+    expect(right).toBeLessThan(5000);
+    expect(Math.abs(top - (3256 + i * 316))).toBeLessThan(45);
+    expect(bottom - top).toBeGreaterThan(150);
+  });
+  expect(rows[0][0]).toBeGreaterThan(rows[1][0]);
+  expect(rows[2][2]).toBeLessThan(rows[1][2]);
+  await page.click("#ink-undo");
+  await expect(bands).toHaveCount(0);
+  await drag(points.reverse());
+  await expect(bands).toHaveAttribute("d", d);
+  await page.click("#paper-next");
+  await ready(page, 2);
+  await expect(page.locator("#ink-highlight")).toBeDisabled();
+  await expect(page.locator("[data-pen=marker]")).toBeEnabled();
+  await expect(bands).toHaveCount(0);
+  await page.click("#paper-prev");
+  await ready(page, 1);
+  await page.click("#paper-plus");
+  await expect(page.locator("#paper-fit")).toHaveText("150%");
+  await expect(bands).toHaveAttribute("d", d);
+  await page.reload();
+  await ready(page, 1);
+  await expect(bands).toHaveAttribute("d", d);
+  await page.click("#paper-back");
+  const path = info.outputPath("lines.mdreader");
+  await archive(page, path);
+  const target = await browser.newPage({ baseURL: info.project.use.baseURL });
+  try {
+    await openPage(target);
+    await recover(target, path);
+    await expect(target.locator("#archive-status")).toContainText("Restauración completa");
+    await target.click("#archive-close");
+    await target.click(".recent-item");
+    await ready(target, 1);
+    await expect(target.locator("#paper-ink path")).toHaveAttribute("d", d);
+  } finally { await target.close(); }
+});
+
+test("PDF margin taps turn only at fit zoom with the pen closed, and reimport opens the original", async ({ page, browserName }) => {
+  await openPage(page);
+  await page.locator(input).setInputFiles(report);
+  await ready(page, 1);
+  const tap = (x: number) => browserName === "webkit" ? page.touchscreen.tap(x, 270) : page.mouse.click(x, 270);
+  await tap(372);
+  await ready(page, 2);
+  await tap(10);
+  await ready(page, 1);
+  await page.click("#ink-open");
+  await tap(308);
+  await expect(page.locator("#paper-ink polyline")).toHaveCount(1);
+  await ready(page, 1);
+  await page.click("#ink-close");
+  await page.dblclick("#paper-canvas");
+  await expect(page.locator("#paper-fit")).toHaveText("300%");
+  await ready(page, 1);
+  await tap(305);
+  await ready(page, 1);
+  await page.click("#paper-fit");
+  await ready(page, 1);
+  await page.click("#paper-text");
+  await expect(page.locator("#pdf-open")).toBeVisible();
+  await page.click("#back");
+  await page.locator(input).setInputFiles(report);
+  await ready(page, 1);
+  await expect(page.locator("#paper-ink polyline")).toHaveCount(1);
+  await page.click("#paper-back");
+  await expect(page.locator(".recent-item")).toHaveCount(1);
+});

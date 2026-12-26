@@ -2,9 +2,10 @@
 // emphasis or word-by-word Quick Read, and come back where you left off.
 import { setupPaper } from "./paper.js";
 import { setupArchive } from "./archive.js";
-import { cleanHtml, fromFile, fromText, fromWebPage } from "./sources.js";
+import { articleHeading, setupShare, sharedUrl, shortcutInput, sourceLink } from "./sharing.js";
+import { cleanHtml, fromFile, fromText, fromWebPage, fromPdf } from "./sources.js";
 import { capture, restore, leafBlocks, quickSession, chapterWeights } from "./position.js";
-import { layoutPages } from "./pages.js";
+import { layoutPages, tapDirection } from "./pages.js";
 import { setupStats, quickWord, flushStats } from "./stats.js";
 import { chapterClock, recordTurn, resetClock, reloadPace } from "./pace.js";
 import { setupLookup } from "./lookup.js";
@@ -18,7 +19,6 @@ const quickRead = globalThis.MdReaderQuickRead;
 
 const SETTINGS_KEY = "md-reader-settings";
 const BIONIC_KEY = "md-reader-bionic";
-const URL_IN_TEXT = /https?:\/\/[^\s<>"']+/iu;
 const KIND_LABEL = { article: "Artículo", epub: "Libro", pdf: "PDF", markdown: "Markdown", text: "Texto", document: "Documento" };
 
 const $ = (selector) => document.querySelector(selector);
@@ -32,7 +32,8 @@ const status = $("#status");
 const normalize = (input) => ({
   ...core.normalizeSettings(input),
   bed: input?.bed === true,
-  spread: input?.spread !== false,
+  // Older versions saved spread: true even when the reader never opted in.
+  landscapeSpread: input?.landscapeSpread === true,
   flow: input?.flow === "scroll" ? "scroll" : "pages",
   spacing: [1.4, 1.6, 1.85].includes(input?.spacing) ? input.spacing : 1.6
 });
@@ -74,7 +75,7 @@ function applySettings() {
   rootElement.toggleAttribute("data-bed", settings.bed);
   $("#bed").checked = settings.bed;
   readerScreen.classList.toggle("paged", settings.flow === "pages");
-  $("#spread").checked = settings.spread;
+  $("#spread").checked = settings.landscapeSpread;
   $("#spread-row").hidden = settings.flow !== "pages";
   for (const button of document.querySelectorAll("[data-flow]")) {
     button.setAttribute("aria-checked", String(button.dataset.flow === settings.flow));
@@ -162,7 +163,7 @@ setupArchive(normalize, async () => {
   applySettings();
   await renderRecent();
 });
-$("#spread").addEventListener("change", (event) => saveSettings({ spread: event.target.checked }));
+$("#spread").addEventListener("change", (event) => saveSettings({ landscapeSpread: event.target.checked }));
 $("#fixation").addEventListener("input", (event) => saveSettings({ bionicFixation: Number(event.target.value) }));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applySettings);
 
@@ -193,6 +194,8 @@ const busy = async (message, task) => {
 async function openItem(item) {
   const id = library.itemId(item);
   const saved = await library.save({ ...item, id });
+  // A fresh file or shared PDF opens as paper. Reload and Recents keep the chosen view.
+  if (saved.hasPdf) saved.position = { ...saved.position, original: true };
   showReader(saved);
 }
 
@@ -204,19 +207,44 @@ async function fetchArticle(address) {
     throw new Error("Ese enlace no parece una dirección web.");
   }
   if (!/^https?:$/u.test(url.protocol)) throw new Error("Solo puedo abrir enlaces http o https.");
-  const response = await fetch(`api/fetch?url=${encodeURIComponent(url.href)}`);
+  if (url.username || url.password) throw new Error("Usa un enlace público sin credenciales.");
+  const response = await fetch(`api/fetch?url=${encodeURIComponent(url.href)}`, {
+    headers: { Accept: "application/json, application/pdf" }
+  });
+  if (response.ok && response.headers.get("content-type")?.startsWith("application/pdf")) {
+    const pdf = await fromPdf(await response.arrayBuffer(), url.pathname.split("/").pop() || "Documento.pdf");
+    return { ...pdf, source: url.href };
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "No he podido descargar esa página.");
   return fromWebPage(data);
 }
 
-const readLink = (address) =>
-  busy("Descargando el artículo…", async () => {
-    const item = await fetchArticle(address);
+const readLink = (address) => {
+  if (home.getAttribute("aria-busy") === "true") return;
+  const link = sharedUrl(address) || address.trim();
+  $("#link-input").value = link;
+  $("#link-recovery").hidden = true;
+  return busy("Abriendo enlace…", async () => {
+    let item;
+    try {
+      item = await fetchArticle(link);
+    } catch (error) {
+      $("#link-form").hidden = false;
+      $("#link-open").setAttribute("aria-expanded", "true");
+      const original = sourceLink({ kind: "article", source: link });
+      if (original) {
+        $("#link-recovery").hidden = false;
+        $("#link-recovery").href = original;
+      }
+      throw error;
+    }
     await openItem(item);
     $("#link-input").value = "";
   });
+};
 
+$("#link-input").addEventListener("input", () => { $("#link-recovery").hidden = true; });
 $("#link-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const value = $("#link-input").value;
@@ -226,13 +254,12 @@ $("#link-form").addEventListener("submit", (event) => {
 $("#paste-link").addEventListener("click", async () => {
   try {
     const text = await navigator.clipboard.readText();
-    const match = text.match(URL_IN_TEXT);
+    const match = sharedUrl(text);
     if (!match) {
       setStatus("En el portapapeles no hay ningún enlace.", "error");
       return;
     }
-    $("#link-input").value = match[0];
-    readLink(match[0]);
+    readLink(match);
   } catch {
     setStatus("No he podido leer el portapapeles. Pega el enlace en el campo.", "error");
     $("#link-input").focus();
@@ -383,7 +410,8 @@ function returnTo(anchor) {
   if (settings.flow === "pages") {
     window.scrollTo(0, 0);
     // Base this on usable space, including safe areas, rather than a device name.
-    const spread = settings.spread && readerScreen.clientWidth >= 640 && readerScreen.clientHeight >= 440;
+    const { clientWidth, clientHeight } = readerScreen;
+    const spread = settings.landscapeSpread && clientWidth > clientHeight && clientWidth >= 640 && clientHeight >= 440;
     readerScreen.classList.toggle("book", spread);
     current.pages = layoutPages(content, spread);
     current.page = current.pages.restore(current.blocks, anchor);
@@ -455,6 +483,7 @@ function renderChapter(index, position) {
   content.innerHTML = cleanHtml(chapter.html);
   attachImages();
   if (bionicOn) bionic.applyTo(content);
+  if (current.chapter === 0) articleHeading(item, content);
   current.blocks = leafBlocks(content);
   current.clock = chapterClock(current.blocks);
   lookup.paint();
@@ -572,6 +601,7 @@ function showReader(item, resume = false) {
   setBionicButton();
   const position = item.position || { chapter: 0, block: 0 };
   $("#pdf-open").hidden = item.kind !== "pdf";
+  $("#paper-share").hidden = $("#share-link").hidden = !sourceLink(item);
   renderChapter(position.chapter || 0, position);
   document.fonts.ready.then(() => {
     if (current?.item === item && !current.quick && current.anchor && Math.abs(current.anchorY - scrollY) < 2) {
@@ -603,6 +633,7 @@ function showHome() {
   renderRecent();
 }
 
+setupShare(() => current?.item);
 const goBack = () => history.state?.reading ? history.back() : showHome();
 $("#back").addEventListener("click", goBack);
 const paper = setupPaper(goBack, spot => {
@@ -663,10 +694,12 @@ $("#toc-open").addEventListener("click", () => {
 
 function toggleControls() {
   const anchor = bookmark();
+  const focus = document.activeElement;
   const quiet = readerScreen.classList.toggle("quiet");
   returnTo(anchor);
   $("#quiet").setAttribute("aria-pressed", String(quiet));
-  if (quiet) content.focus({ preventScroll: true });
+  if (quiet) (focus === $("#quiet") ? $("#reveal") : content).focus({ preventScroll: true });
+  else if (focus === $("#reveal")) $("#quiet").focus({ preventScroll: true });
 }
 
 $("#quiet").addEventListener("click", toggleControls);
@@ -746,11 +779,12 @@ windowEl.addEventListener("touchend", (event) => {
 }, { passive: false });
 
 readerScreen.addEventListener("click", (event) => {
-  if (!windowEl.contains(event.target) && !(settings.bed && event.target.closest(".page"))) return;
+  if (!event.target.closest(".page") && !(current?.pages && event.target === readerScreen)) return;
+  if (window.visualViewport?.scale > 1) return;
   if (event.target.closest("a, pre, table, summary, img") || !getSelection()?.isCollapsed || event.detail > 1) return;
-  const x = (event.clientX - windowEl.getBoundingClientRect().left) / windowEl.clientWidth;
+  const direction = tapDirection(readerScreen, event.clientX);
   if (settings.bed && event.clientY > innerHeight * 2 / 3) turnPage(1);
-  else if (x < 0.22 || x > 0.78) turnPage(x < 0.22 ? -1 : 1);
+  else if (direction) turnPage(direction);
   else toggleControls();
 });
 
@@ -813,12 +847,15 @@ async function start() {
   }
   // Links shared from Chrome through the iOS Shortcut arrive as ?url=… (or ?text=…).
   const checkpoint = takeCheckpoint();
-  const params = new URLSearchParams(location.search);
-  const shared = params.get("url") || params.get("text") || "";
+  const shared = shortcutInput(location);
   if (shared) {
     history.replaceState(null, "", location.pathname);
-    const match = shared.match(URL_IN_TEXT);
-    if (match) readLink(match[0]);
+    // A Shortcut can navigate away before the previous tab's debounced save.
+    if (typeof checkpoint?.id === "string" && Number.isInteger(checkpoint.position?.chapter)) {
+      await library.savePosition(checkpoint.id, checkpoint.position).catch(() => {});
+    }
+    const match = sharedUrl(shared);
+    if (match) readLink(match);
     else busy("Preparando el texto…", () => openItem(fromText(shared)));
   } else if (history.state?.reading) {
     const id = history.state.reading;

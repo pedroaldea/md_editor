@@ -189,7 +189,7 @@
   };
 
   /** Extracts the reading view of `doc`. Pure apart from reading the live DOM. */
-  const extract = (doc = document, hostname = root.location.hostname) => {
+  const extract = (doc = document, hostname = root.location.hostname, base = doc.baseURI) => {
     const mainRoot = quickRead.findMainRoot(doc);
     const site = meta(doc, "og:site_name", "application-name") || hostname.replace(/^www\./u, "");
     // The article's own headline beats SEO-flavoured <title>/og:title text.
@@ -199,7 +199,7 @@
     const author = meta(doc, "author", "article:author", "twitter:creator");
     const published = meta(doc, "article:published_time", "date", "pubdate");
     const article = doc.createElement("div");
-    rebuild(mainRoot, article, doc, { base: doc.baseURI, title: title.trim(), layout: new Map() });
+    rebuild(mainRoot, article, doc, { base, title: title.trim(), layout: new Map() });
     prune(article);
     const words = core.tokenize(article.textContent).length;
     return { title: title.trim(), site, author, published, article, words };

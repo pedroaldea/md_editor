@@ -410,10 +410,8 @@ export function fromWebPage({ url, contentType = "", body = "" }) {
     return { ...fromText(body, { source: url }), kind: "article" };
   }
   const doc = new DOMParser().parseFromString(body, "text/html");
-  const baseElement = doc.createElement("base");
-  baseElement.href = url;
-  doc.head.prepend(baseElement);
-  const data = globalThis.MdReaderReader.extract(doc, address.hostname);
+  // The app's base-uri CSP also applies to parsed documents in Chromium.
+  const data = globalThis.MdReaderReader.extract(doc, address.hostname, url);
   const html = cleanHtml(data.article.innerHTML);
   if (words(data.article.textContent || "") < 30) {
     throw new Error("No he encontrado un artículo en esa página. Puede que necesite iniciar sesión: copia el texto y pégalo.");

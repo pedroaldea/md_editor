@@ -96,6 +96,19 @@ describe("mobile reader worker", () => {
     expect(response.status).toBe(415);
   });
 
+  it("returns a PDF to an opted-in reader within the same 6 MiB limit", async () => {
+    const req = request("https://a.es/report");
+    req.headers.set("accept", "application/json, application/pdf");
+    const headers = { "content-type": "application/pdf; version=1.7" };
+    const response = await worker.fetchArticle(req, async () => new Response("%PDF-1.7", { headers }));
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toBe("%PDF-1.7");
+    const large = await worker.fetchArticle(req, async () => new Response(new Uint8Array(6 * 1024 * 1024 + 1), { headers }));
+    expect(large.status).toBe(413);
+    expect((await large.json()).error).toMatch(/Archivos/);
+  });
+
   it("decodes pages in their own charset", async () => {
     const latin1 = new Uint8Array([0x3c, 0x70, 0x3e, 0x63, 0x61, 0x6d, 0x69, 0xf3, 0x6e, 0x3c, 0x2f, 0x70, 0x3e]);
     const response = await worker.fetchArticle(request("https://a.es/"), async () =>

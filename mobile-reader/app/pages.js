@@ -1,5 +1,12 @@
 import { wordRects } from "./position.js";
 
+// Side taps include margins. Keep the middle clear for controls and PDF zoom.
+export function tapDirection(surface, clientX) {
+  const { left, width } = surface.getBoundingClientRect();
+  const x = (clientX - left) / width;
+  return x < .3 ? -1 : x > .65 ? 1 : 0;
+}
+
 // CSS handles line breaking, including paragraphs that span many columns.
 // Use the actual fractional column pitch, even after a viewport resize.
 export function layoutPages(content, spread) {

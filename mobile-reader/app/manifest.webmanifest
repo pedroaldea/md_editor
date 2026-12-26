@@ -5,6 +5,11 @@
   "lang": "es",
   "start_url": "./",
   "scope": "./",
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": { "url": "url", "text": "text" }
+  },
   "display": "standalone",
   "background_color": "#fbfaf7",
   "theme_color": "#fbfaf7",
