@@ -50,15 +50,22 @@ export async function save(item) {
     const chapter = textIndices[existing.position?.chapter || 0];
     if (chapter !== undefined) record.position = { ...existing.position, chapter };
   }
-  const { images, ...book } = record;
+  const { images, pdfData, ...book } = record;
+  if (pdfData) book.hasPdf = record.hasPdf = true;
   await run("readwrite", (store) => {
     store.delete(["cover", item.id]);
+    if (pdfData) store.put({ id: ["pdf", item.id], bytes: pdfData });
     store.put({ ...book, hasArt: Boolean(images?.length) });
     if (images?.length) store.put({ id: artKey(item.id), images });
     else if (existing?.hasArt) store.delete(artKey(item.id));
   });
   await trim();
   return record;
+}
+
+export async function pdfBytes(id) {
+  const row = await run("readonly", store => store.get(["pdf", id]));
+  return row?.bytes;
 }
 
 export async function get(id) {
@@ -112,6 +119,7 @@ function removeBook(store, id) {
   store.delete(id);
   store.delete(artKey(id));
   store.delete(["cover", id]);
+  store.delete(["pdf", id]);
 }
 
 export const remove = (id) => run("readwrite", (store) => removeBook(store, id));
@@ -197,3 +205,77 @@ export async function thumbnail(item) {
     URL.revokeObjectURL(image.src);
   }
 }
+
+// A restore stages one volume at a time outside the openedAt index. Publish
+// everything in a single transaction after validating the whole archive.
+export const shelfLimit = KEEP;
+export const bookKeys = () => run("readonly", store => store.index("openedAt").getAllKeys());
+const staging = (start, end) => IDBKeyRange.bound(["restore", start], ["restore", end, []]);
+export const clearStaging = (start, end) => run("readwrite", store => store.delete(staging(start, end)));
+export const stage = (key, book, images, pdfData) => run("readwrite", store => {
+  store.add({ id: ["restore", key, book.id], book, images, pdfData });
+});
+
+export async function publish(key, entries, ink, savePreferences) {
+  let books = 0;
+  let notes = 0;
+  let undo;
+  let failure;
+  try {
+    await run("readwrite", store => {
+      const current = store.index("openedAt").getAllKeys();
+      const clipIds = store.getAllKeys(clipKeys());
+      const strokeIds = store.getAllKeys(inkKeys());
+      const staged = store.openCursor(staging(key, key));
+      staged.onsuccess = () => {
+        try {
+          const cursor = staged.result;
+          if (cursor) {
+            const { book, images, pdfData } = cursor.value;
+            if (!current.result.includes(book.id)) {
+              if (current.result.length + ++books > KEEP) throw Error("La biblioteca superaría las 60 lecturas.");
+              store.add(book);
+              if (pdfData) store.add({ id: ["pdf", book.id], bytes: pdfData });
+              if (images.length) store.add({ id: artKey(book.id), images });
+            }
+            cursor.delete();
+            cursor.continue();
+            return;
+          }
+          const known = new Set(clipIds.result.map(id => id[3]));
+          for (const clip of entries) {
+            if (known.has(clip.id)) continue;
+            store.add(stored(clip));
+            known.add(clip.id);
+            notes++;
+          }
+          const marks = new Set(strokeIds.result.map(id => id[4]));
+          for (const stroke of ink) {
+            if (marks.has(stroke.id)) continue;
+            store.add(inkRecord(stroke));
+            marks.add(stroke.id);
+          }
+          undo = savePreferences();
+        } catch (error) {
+          failure = error;
+          store.transaction.abort();
+        }
+      };
+    });
+  } catch (error) {
+    undo?.();
+    throw failure || error;
+  }
+  return { books, notes };
+}
+
+// Freehand notes share the notebook's retention policy. Page coordinates
+// are relative to the original page, independent of resolution and zoom.
+const inkKeys = (...parts) => IDBKeyRange.bound(["ink", ...parts], ["ink", ...parts, []], false, true);
+const inkRecord = stroke => ({ id: ["ink", stroke.book, stroke.page, stroke.created, stroke.id], stroke });
+export async function strokes(...parts) {
+  const rows = await run("readonly", store => store.getAll(inkKeys(...parts)));
+  return rows.map(row => row.stroke);
+}
+export const addStroke = stroke => run("readwrite", store => store.add(inkRecord(stroke)));
+export const removeStroke = stroke => run("readwrite", store => store.delete(inkRecord(stroke).id));

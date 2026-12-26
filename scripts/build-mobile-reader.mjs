@@ -32,6 +32,15 @@ const vendor = {
 };
 for (const [name, source] of Object.entries(vendor)) copyFileSync(path.join(root, source), path.join(out, "vendor", name));
 
+// Local PDF image codecs for scanned papers (no remote fetch or script eval).
+const codecs = path.join(root, "node_modules/pdfjs-dist/wasm");
+for (const name of readdirSync(codecs)) {
+  if (name.endsWith("_nowasm_fallback.js") || name.startsWith("LICENSE")) {
+    copyFileSync(path.join(codecs, name), path.join(out, "vendor", name));
+  }
+}
+cpSync(path.join(root, "node_modules/pdfjs-dist/standard_fonts"), path.join(out, "vendor/fonts"), { recursive: true });
+
 // Reuse the desktop WebKit shims, including async iteration of PDF streams.
 const compat = readFileSync(path.join(root, "src/lib/pdfRuntimeCompatibility.ts"), "utf8");
 const { outputText } = ts.transpileModule(compat, {

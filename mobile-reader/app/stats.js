@@ -1,3 +1,5 @@
+import { setupGoals } from "./goals.js";
+
 // Device-local daily totals only. Never store titles, book IDs or text.
 const monthKey = date => "md-reader-stats-" + date.getFullYear() + "-" + (date.getMonth() + 1);
 const empty = () => ({ words: 0, seconds: 0, quick: 0 });
@@ -53,11 +55,13 @@ export function setupStats() {
   const label = new Intl.DateTimeFormat("es", { year: "numeric", month: "long" });
   const count = new Intl.NumberFormat("es");
   let month;
+  const showGoals = setupGoals(monthKey, duration);
   function show(date) {
     month = new Date(date.getFullYear(), date.getMonth(), 1);
     const length = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
     const days = load(monthKey(month));
     const entries = Array.from({ length }, (_, i) => days[i + 1] ?? empty());
+    showGoals(month, entries);
     const total = entries.reduce((sum, day) => ({
       seconds: sum.seconds + day.seconds,
       words: sum.words + day.words,
@@ -88,10 +92,19 @@ export function setupStats() {
     }));
     chart.setAttribute("aria-label", detail.join(". ") || "Sin actividad");
   }
+  function selectGoals(active) {
+    $("goals-panel").hidden = !active;
+    $("totals-panel").hidden = active;
+    $("show-goals").setAttribute("aria-pressed", String(active));
+    $("show-totals").setAttribute("aria-pressed", String(!active));
+  }
+  $("show-goals").onclick = () => selectGoals(true);
+  $("show-totals").onclick = () => selectGoals(false);
   $("month-prev").onclick = () => show(new Date(month.getFullYear(), month.getMonth() - 1, 1));
   $("month-next").onclick = () => show(new Date(month.getFullYear(), month.getMonth() + 1, 1));
   $("stats-open").onclick = () => {
     flushStats();
+    selectGoals(false);
     show(new Date());
     $("stats").showModal();
   };
